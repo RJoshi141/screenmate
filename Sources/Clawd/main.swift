@@ -83,7 +83,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(.separator())
 
         m.addItem(ClosureItem("Pet Clawd 🫳") { c.pet() })
-        m.addItem(ClosureItem("Feed a cookie 🍪") { c.feedCookie() })
+        m.addItem(ClosureItem("Feed a fish 🐟") { c.feedFish() })
         m.addItem(ClosureItem("Play chase (20s) 🏃") { c.startChase() })
         m.addItem(ClosureItem("Tell me a fact about you 🤓") { c.say(c.nextFact(), 6) })
         m.addItem(ClosureItem("What's the weather? 🌦") { c.showWeatherMoment(30) })

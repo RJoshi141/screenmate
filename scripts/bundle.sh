@@ -6,6 +6,7 @@ swift build -c release
 APP=build/Clawd.app
 rm -rf "$APP" && mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Clawd "$APP/Contents/MacOS/Clawd"
+mkdir -p "$APP/Contents/Resources" && cp -R Resources/sounds "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

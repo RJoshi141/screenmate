@@ -26,7 +26,8 @@ final class Clawd: NSObject {
     static let W: CGFloat = 300, H: CGFloat = 300
     let window: PanelWindow
     let view: ClawdView
-    let cookieWindow = CookieWindow()
+    let fishWindow = FishWindow()
+    let sounds = Sounds()
 
     // Body state
     var pos = CGPoint(x: 400, y: 800)   // feet, global cocoa coords
@@ -70,7 +71,7 @@ final class Clawd: NSObject {
     var chaseUntil: TimeInterval = 0
     var chaseScore = 0
     var lastCatch: TimeInterval = 0
-    var cookie: CGPoint? { cookieWindow.isVisible ? cookieWindow.pos : nil }
+    var fish: CGPoint? { fishWindow.isVisible ? fishWindow.pos : nil }
 
     // Interactivity
     var weatherShowUntil: TimeInterval = 0
@@ -382,7 +383,7 @@ final class Clawd: NSObject {
         if let b = mac.battery { lines.append(mac.charging ? "Battery \(b)% and charging. Yum 🔌" : "Battery at \(b)%.") }
         if hot { lines.append("Is it hot in here or is it just your CPU? 🥵") }
         if isNight { lines.append("It's late… maybe commit and sleep? 🌙") }
-        if hour >= 12 && hour < 14 { lines.append("Lunch time? I'd love a cookie 🍪") }
+        if hour >= 12 && hour < 14 { lines.append("Lunch time? I'd love a fish 🐟") }
         lines += ["*clicks claws* ✻", "Pet me? 🥺", "Did you drink water today? 💧", "I could walk on these windows all day."]
         return lines.randomElement()!
     }
@@ -414,7 +415,8 @@ final class Clawd: NSObject {
         physics(dt)
         if grounded && act != .dragged { behave(dt) }
         updateParticles(dt)
-        cookieWindow.step(dt: dt, surfaces: surfaces)
+        fishWindow.step(dt: dt, surfaces: surfaces)
+        sounds.setTyping(act == .work && !muted && window.isVisible)
 
         if injuredUntil > 0 && !injured {
             injuredUntil = 0
@@ -534,17 +536,17 @@ final class Clawd: NSObject {
             say(chaseScore > 0 ? "I caught you \(chaseScore)×! 🏆" : "You're too fast! Rematch? 😤", 4)
         }
 
-        // Cookie! Walk over (falling off windows if needed), jump up if it's above.
-        if let c = cookie, cookieWindow.landed {
+        // Fish! Walk over (falling off windows if needed), jump up if it's above.
+        if let c = fish, fishWindow.landed {
             let dx = c.x - pos.x, dy = c.y - pos.y
             if abs(dx) < 14 && abs(dy) < 20 {
                 if act != .eat {
                     setAct(.eat, 1.6); play("Pop")
                 } else if t >= actUntil {
-                    cookieWindow.orderOut(nil)
+                    fishWindow.orderOut(nil)
                     happiness = min(1, happiness + 0.25)
                     hearts(6)
-                    say(["Nom nom nom 🍪", "Best. Cookie. Ever.", "Crumbs everywhere. Worth it."].randomElement()!)
+                    say(["Nom nom fishy 🐟", "Best. Fish. Ever.", "Fresh from the pixel sea! 🌊", "*happy crunching* ✻"].randomElement()!)
                     setAct(.celebrate, 1.5)
                 }
                 return
@@ -668,7 +670,7 @@ final class Clawd: NSObject {
         "Fact: I check the weather every 15 minutes, but I only bring the umbrella when it rains ☔",
         "Fact: I know when Claude Code is working because I listen to its hooks 👂",
         "Fact: my name rhymes with Claude. Coincidence? I think not.",
-        "Fact: I've never dropped a cookie. Eaten every single one 🍪",
+        "Fact: my favorite snack is 8-bit fish. Crunchy pixels! 🐟",
         "Fact: throw me hard enough and I get dizzy. Please don't. (Okay, maybe once.)",
         "Fact: I blink every 2 to 5 seconds. Try counting!",
         "Fact: I'm built out of 6×6 pixel squares. Retro is forever.",
@@ -751,6 +753,7 @@ final class Clawd: NSObject {
             fallStartY = pos.y
             act = .fall
             grounded = false
+            if !muted { sounds.playFalling() }
             if shakeFlips >= 3 || dragPath > 1800 {
                 dizzyOnLanding = true
                 say(["Stop shaking meee 😵‍💫", "The room is spinning…", "Whoa whoa whoa 🌀"].randomElement()!, 2)
@@ -797,11 +800,11 @@ final class Clawd: NSObject {
         return f.string(from: o.addingTimeInterval(5 * 3600)).lowercased()
     }
 
-    func feedCookie() {
+    func feedFish() {
         guard let s = NSScreen.screens.first(where: { $0.frame.contains(pos) }) ?? NSScreen.main else { return }
         let x = min(max(pos.x + CGFloat.random(in: -350...350), s.frame.minX + 60), s.frame.maxX - 60)
-        cookieWindow.drop(at: CGPoint(x: x, y: s.visibleFrame.maxY - 30))
-        say("A cookie?! 🍪", 2)
+        fishWindow.drop(at: CGPoint(x: x, y: s.visibleFrame.maxY - 30))
+        say(["A fish?! 🐟", "Fishy fishy! 🐟", "Is that... dinner?! 🐟"].randomElement()!, 2)
     }
 
     func startChase() {
@@ -869,15 +872,56 @@ final class Clawd: NSObject {
     }
 }
 
-// MARK: - Cookie (its own little window that falls and lands on surfaces)
+// MARK: - Fish snack (its own little window that falls, lands on surfaces and flops)
 
-final class CookieWindow: PanelWindow {
+final class FishView: NSView {
+    var facing: CGFloat = 1
+    var frame2 = false
+    override var isFlipped: Bool { true }
+    static let art = [
+        "......FFF.....",
+        ".....BBBBBB...",
+        "T..BBBBBBBBBB.",
+        "TT.BBBBBBBWEB.",
+        "TTBBBBBBBBBBBB",
+        "TT.LLLLLLLLLB.",
+        "T...LLLLLLL...",
+        ".....F..F.....",
+    ]
+    override func draw(_ dirtyRect: NSRect) {
+        let P: CGFloat = 3
+        let colors: [Character: NSColor] = [
+            "B": NSColor(srgbRed: 0.23, green: 0.56, blue: 0.85, alpha: 1),
+            "L": NSColor(srgbRed: 0.65, green: 0.86, blue: 1.0, alpha: 1),
+            "T": NSColor(srgbRed: 0.16, green: 0.43, blue: 0.69, alpha: 1),
+            "F": NSColor(srgbRed: 0.16, green: 0.43, blue: 0.69, alpha: 1),
+            "E": NSColor(white: 0.05, alpha: 1),
+            "W": NSColor.white,
+        ]
+        for (r, row) in Self.art.enumerated() {
+            for (c, ch) in row.enumerated() {
+                guard let col = colors[ch] else { continue }
+                var x = CGFloat(c), y = CGFloat(r)
+                if ch == "T" && frame2 { y += r < 4 ? 0.5 : -0.5 }   // tail wiggle
+                if facing < 0 { x = CGFloat(row.count - 1) - x }
+                col.setFill()
+                NSRect(x: x * P, y: y * P + 1, width: P, height: P).fill()
+            }
+        }
+    }
+}
+
+final class FishWindow: PanelWindow {
     var pos = CGPoint.zero
     var vy: CGFloat = 0
     var landed = false
+    private var hop: CGFloat = 0
+    private var hopV: CGFloat = 0
+    private var clock: Double = 0
+    let fishView = FishView(frame: NSRect(x: 0, y: 0, width: 42, height: 28))
 
     init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 26, height: 26),
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 42, height: 28),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         isOpaque = false
         backgroundColor = .clear
@@ -885,26 +929,38 @@ final class CookieWindow: PanelWindow {
         level = .floating
         ignoresMouseEvents = true
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
-        let label = NSTextField(labelWithString: "🍪")
-        label.font = .systemFont(ofSize: 20)
-        label.frame = NSRect(x: 0, y: 0, width: 26, height: 26)
-        contentView = label
+        contentView = fishView
     }
 
     func drop(at p: CGPoint) {
-        pos = p; vy = 0; landed = false
-        setFrameOrigin(NSPoint(x: p.x - 13, y: p.y))
+        pos = p; vy = 0; landed = false; hop = 0; hopV = 0
+        fishView.facing = Bool.random() ? 1 : -1
+        setFrameOrigin(NSPoint(x: p.x - 21, y: p.y))
         orderFrontRegardless()
     }
 
     func step(dt: Double, surfaces: [Surface]) {
-        guard isVisible, !landed else { return }
-        let oldY = pos.y
-        vy -= 1400 * dt
-        pos.y += vy * dt
-        if let s = surfaces.filter({ pos.x >= $0.minX && pos.x <= $0.maxX && $0.y <= oldY && $0.y >= pos.y }).max(by: { $0.y < $1.y }) {
-            pos.y = s.y; landed = true
+        guard isVisible else { return }
+        clock += dt
+        let wiggle = Int(clock * (landed ? 6 : 10)) % 2 == 0
+        if wiggle != fishView.frame2 { fishView.frame2 = wiggle; fishView.needsDisplay = true }
+        if !landed {
+            let oldY = pos.y
+            vy -= 1400 * dt
+            pos.y += vy * dt
+            if let s = surfaces.filter({ pos.x >= $0.minX && pos.x <= $0.maxX && $0.y <= oldY && $0.y >= pos.y }).max(by: { $0.y < $1.y }) {
+                pos.y = s.y; landed = true
+            }
+        } else {
+            // flop around on the ground
+            hopV -= 900 * CGFloat(dt)
+            hop = max(0, hop + hopV * CGFloat(dt))
+            if hop == 0 && Double.random(in: 0...1) < dt * 1.5 {
+                hopV = CGFloat.random(in: 120...220)
+                fishView.facing *= -1
+                fishView.needsDisplay = true
+            }
         }
-        setFrameOrigin(NSPoint(x: pos.x - 13, y: pos.y - 4))
+        setFrameOrigin(NSPoint(x: pos.x - 21, y: pos.y - 2 + hop))
     }
 }

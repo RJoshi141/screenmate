@@ -35,6 +35,15 @@ enum Snapshot {
             img.draw(in: NSRect(x: x, y: y + 20, width: W, height: H))
             (name as NSString).draw(at: NSPoint(x: x + 10, y: y + 3), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
         }
+        let fv = c.fishWindow.fishView
+        for (i, f) in [(0, 1.0), (1, -1.0)].enumerated() {
+            fv.facing = CGFloat(f.1); fv.frame2 = i == 1
+            let r = fv.bitmapImageRepForCachingDisplay(in: fv.bounds)!
+            fv.cacheDisplay(in: fv.bounds, to: r)
+            let img = NSImage(size: fv.bounds.size); img.addRepresentation(r)
+            img.draw(in: NSRect(x: W * 2 + CGFloat(i) * 120, y: 60, width: 84, height: 56))
+        }
+        ("fish snack 🐟" as NSString).draw(at: NSPoint(x: W * 2, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
         sheet.unlockFocus()
         let data = NSBitmapImageRep(data: sheet.tiffRepresentation!)!.representation(using: .png, properties: [:])!
         try? data.write(to: URL(fileURLWithPath: path))

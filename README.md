@@ -17,7 +17,7 @@ swift run                 # dev
 | **Claude Code working** | transcript files changing (no setup) or hooks (precise) | Sits at a laptop typing, ✻ sparkles, narrates tools ("🖥 running a command…") |
 | **Claude finished** | `Stop` hook / transcript goes quiet | Jumps, confetti, "ding" |
 | **Claude needs you** | `Notification` hook | Bounces with a ❗ and shows the permission message until you click him |
-| **Weather** | wttr.in (no key, IP location) | Short "weather moments" (on change, every ~5 min, or on request): rain + umbrella, snow + beanie, storm, fog, sun + shades |
+| **Weather** | wttr.in for San Francisco (no key; change with `defaults write Clawd location "City"`) | Short "weather moments" (on change, every ~5 min, or on request): rain + umbrella, snow + beanie, storm, fog, sun + shades |
 | **Your Mac** | IOKit / load avg / idle time / front app | Sleeps when you're away & welcomes you back, hungry at low battery, sweats under CPU load, dances to Music/Spotify, quiet in meetings |
 | **Screen** | CGWindowList bounds | Stands on window title bars, rides windows you drag, falls off edges |
 
@@ -25,7 +25,8 @@ swift run                 # dev
 Click = pet (status or a fact about himself), double-click = jump, 4 fast clicks = giggle.
 **Be gentle:** poking too much (8 clicks in 6s, or 3 tickle fits) injures him for ~30s: band-aid, wince, limp, no jumping;
 rubbing heals him faster. Dragging him around too much (shaking or long swings) makes him dizzy when he lands; hard throws = bonk.
-Right-click / menu bar: cookie 🍪, chase mini-game, fact, weather, plan budget, **Demo mode**, sounds, chatty.
+Sounds: keyboard typing while he works at his laptop, a falling whoosh when you drop him.
+Right-click / menu bar: fish 🐟, chase mini-game, fact, weather, plan budget, **Demo mode**, sounds, chatty.
 Speech bubbles are 8-bit: a hand-drawn 5×7 pixel font with pixelated emoji.
 
 ## Claude Code hooks (optional, for instant reactions)

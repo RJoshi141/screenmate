@@ -2,7 +2,8 @@ import AppKit
 import Foundation
 import IOKit.ps
 
-// MARK: - Weather (wttr.in, no API key, IP-based location)
+// MARK: - Weather (wttr.in, no API key). Location defaults to San Francisco;
+// override with `defaults write dev.screenmate.clawd location "Oakland"` (or the Clawd binary's domain).
 
 enum WeatherKind: String, CaseIterable {
     case clear, cloudy, fog, rain, storm, snow, unknown
@@ -17,7 +18,9 @@ struct Weather {
 
 enum WeatherService {
     static func fetch(_ done: @escaping (Weather?) -> Void) {
-        guard let url = URL(string: "https://wttr.in/?format=j1") else { return done(nil) }
+        let place = UserDefaults.standard.string(forKey: "location") ?? "San Francisco"
+        let q = place.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "San%20Francisco"
+        guard let url = URL(string: "https://wttr.in/\(q)?format=j1") else { return done(nil) }
         var req = URLRequest(url: url, timeoutInterval: 20)
         req.setValue("curl/8.0", forHTTPHeaderField: "User-Agent")
         URLSession.shared.dataTask(with: req) { data, _, _ in
@@ -30,10 +33,7 @@ enum WeatherService {
                 w.desc = ((cur["weatherDesc"] as? [[String: Any]])?.first?["value"] as? String ?? "")
                     .trimmingCharacters(in: .whitespaces)
                 w.kind = kind(for: Int(cur["weatherCode"] as? String ?? "") ?? 0)
-                if let area = (j["nearest_area"] as? [[String: Any]])?.first,
-                   let name = (area["areaName"] as? [[String: Any]])?.first?["value"] as? String {
-                    w.place = name
-                }
+                w.place = place
                 result = w
             }
             DispatchQueue.main.async { done(result) }
