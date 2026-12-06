@@ -664,6 +664,7 @@ final class Clawd: NSObject {
     }
 
     static let facts = [
+        "Fact: I was a rush project built to win a cap. lol 🧢",
         "Fact: I'm drawn entirely in code. Not a single image file! ✻",
         "Fact: my signature orange is #D77757. Very fashionable.",
         "Fact: I started life as a few half-block characters on Claude Code's welcome screen.",
