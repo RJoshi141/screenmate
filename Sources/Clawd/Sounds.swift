@@ -13,7 +13,7 @@ final class Sounds {
         typing?.numberOfLoops = -1
         typing?.volume = 0.35
         falling = load("falling")
-        falling?.volume = 0.8
+        falling?.volume = 0.25
         landing = try? AVAudioPlayer(data: Self.landingWAV())
         landing?.enableRate = true
         landing?.prepareToPlay()
@@ -53,7 +53,7 @@ final class Sounds {
         guard let p = landing else { return }
         p.stop()
         p.currentTime = 0
-        p.volume = Float(0.25 + 0.6 * min(1, max(0, strength)))
+        p.volume = Float(0.15 + 0.35 * min(1, max(0, strength)))
         p.rate = Float(1.15 - 0.3 * min(1, strength) + Double.random(in: -0.06...0.06))
         p.play()
     }
