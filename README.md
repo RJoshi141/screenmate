@@ -29,6 +29,10 @@ Sounds: keyboard typing while he works at his laptop, a falling whoosh when you 
 **Bit, Clawd's pet:** a tiny Clawd who trots behind him, hops up onto windows to follow, naps when he naps,
 bounces when he celebrates, gets the zoomies every couple of minutes, and pops back to him if they get separated.
 Click Bit for hearts, drag Bit around (Clawd will protest). Toggle in the menu.
+**🎣 Fishing:** every so often Clawd sets up a tiny pond and casts a line. When the bobber dips with a ❗, click him to
+reel it in (3× the odds of a ✨legendary golden fish✨); miss it and it might get away. Catches: fish (he eats it or
+gives it to Bit), golden fish, an old boot 👢, or a literal bug 🐛. Fish bite more when SF is rainy/overcast.
+Your fishing log is in the menu.
 Right-click / menu bar: fish 🐟, chase mini-game, fact, weather, plan budget, **Demo mode**, sounds, chatty.
 Speech bubbles are 8-bit: a hand-drawn 5×7 pixel font with pixelated emoji.
 

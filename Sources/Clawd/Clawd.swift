@@ -1,7 +1,7 @@
 import AppKit
 
 enum Act: String {
-    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn, giggle
+    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn, giggle, fish
 }
 
 struct Particle {
@@ -28,6 +28,7 @@ final class Clawd: NSObject {
     let view: ClawdView
     let fishWindow = FishWindow()
     lazy var bit = Pet(clawd: self)
+    let fishing = Fishing()
     let sounds = Sounds()
 
     // Body state
@@ -305,6 +306,8 @@ final class Clawd: NSObject {
             celebrate(["Claude's done! ✨", "Task complete! 🎉", "Ta-da! Go take a look 👀"].randomElement()!)
         case "feed":
             feedFish()
+        case "fishing":
+            startFishing()
         case "notify":
             let msg = body["message"] as? String ?? "Claude needs you!"
             needsAttention(msg)
@@ -392,6 +395,7 @@ final class Clawd: NSObject {
         if isNight { lines.append("It's late… maybe commit and sleep? 🌙") }
         if hour >= 12 && hour < 14 { lines.append("Lunch time? I'd love a fish 🐟") }
         if bit.enabled { lines += ["Have you met Bit? My pet! 🥹", "Bit follows me everywhere 🐾", "Bit is small but mighty ✻"] }
+        if fishing.count(.fish) + fishing.count(.golden) > 0 { lines.append("Fishing log: \(fishing.log) 🎣") }
         lines += ["*clicks claws* ✻", "Pet me? 🥺", "Did you drink water today? 💧", "I could walk on these windows all day."]
         return lines.randomElement()!
     }
@@ -572,6 +576,8 @@ final class Clawd: NSObject {
         }
 
         switch act {
+        case .fish:
+            fishTick()
         case .giggle:
             if Double.random(in: 0...1) < dt * 4 { jump(200) }
         case .walk:
@@ -618,11 +624,13 @@ final class Clawd: NSObject {
             (.yawn, 0.04 + 0.15 * (1 - e) + 0.1 * night, 2...2.5),
             (.sleep, 0.02 + 0.2 * (1 - e) + 0.25 * night, 6...14),
             (.wave, 0.04, 1.5...2),
+            (.fish, 0.06 + ([.rain, .storm, .cloudy].contains(weatherKind) ? 0.06 : 0), 1...1),
         ]
         var r = Double.random(in: 0..<options.reduce(0) { $0 + $1.1 })
         for (a, w, d) in options {
             r -= w
             if r < 0 {
+                if a == .fish { if t - fishing.lastTrip > 120 { startFishing() } else { setAct(.idle, 2) }; return }
                 if a == .jump && injured { setAct(.sit, 4); return }
                 if a == .jump { jump(Double.random(in: 0...1) < 0.5 ? 420 : 620, dx: facing * 120); return }
                 if a == .walk && Double.random(in: 0...1) < 0.4 { facing *= -1 }
@@ -672,6 +680,8 @@ final class Clawd: NSObject {
 
     static let facts = [
         "Fact: I was a rush project built to win a cap. lol 🧢",
+        "Fact: fish bite more when it's rainy or overcast in SF. Science! 🎣",
+        "Fact: there are legendary golden fish in my pond. Help me reel and your odds triple ✨",
         "Fact: I have a pet! Bit is a tiny Clawd who follows me everywhere 🐾",
         "Fact: Bit gets the zoomies about once every two minutes. Nobody knows why.",
         "Fact: I'm drawn entirely in code. Not a single image file! ✻",
@@ -788,6 +798,7 @@ final class Clawd: NSObject {
     }
 
     func pet() {
+        if clickWhileFishing() { return }
         if alertMessage != nil {
             alertMessage = nil
             say("OK! Go check on Claude 🏃", 2.5)

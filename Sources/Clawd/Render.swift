@@ -41,7 +41,7 @@ final class ClawdView: NSView {
         let W = bounds.width
         let t = c.t
         let act = c.act
-        let sitting = [.sit, .sleep, .work, .eat].contains(act)
+        let sitting = [.sit, .sleep, .work, .eat, .fish].contains(act)
         let drop: CGFloat = sitting ? 1 : 0
         let ox = (W - 16 * P) / 2
         let oy = headTop
@@ -121,12 +121,14 @@ final class ClawdView: NSView {
 
         // Arms
         let wave = act == .wave || act == .alert
-        let cheer = act == .celebrate || act == .giggle || (act == .dance && Int(t * 3) % 2 == 0) || act == .dragged
+        let cheer = (act == .fish && c.fishing.phase == .show) || act == .celebrate || act == .giggle || (act == .dance && Int(t * 3) % 2 == 0) || act == .dragged
         if cheer {
             px(0, 1.5 + d, 2, 2, body); px(14, 1.5 + d, 2, 2, body)
         } else if wave {
             px(0, 4 + d, 2, 2, body)
             px(14, (Int(t * 5) % 2 == 0 ? 1.5 : 2.5) + d, 2, 2, body)
+        } else if act == .fish {
+            px(0, 4 + d, 2, 2, body); px(14, 3 + d, 2, 2, body)
         } else if act == .work {
             let k = Int(t * 9) % 2 == 0
             px(0, (k ? 4.4 : 4.9) + d, 2, 1.6, body); px(14, (k ? 4.9 : 4.4) + d, 2, 1.6, body)
@@ -251,6 +253,8 @@ final class ClawdView: NSView {
                 px(x, CGFloat(i) * 2.6 + 0.5, 10, 0.8, NSColor(white: 1, alpha: 0.35))
             }
         }
+
+        if act == .fish { drawFishing(c, px: px, d: d) }
 
         // ---------- foreground particles ----------
         for p in c.particles {

@@ -16,6 +16,9 @@ enum Snapshot {
             ("celebrate", { $0.act = .celebrate; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8; $0.confetti(30); $0.say("Claude's done! ✨") }),
             ("needs you!", { $0.act = .alert; $0.alertMessage = "x"; $0.forcedWeather = .storm; $0.lightningUntil = 99; $0.forcedEnergy = 0.8 }),
             ("giggle", { $0.act = .giggle; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.9; $0.hearts(3); $0.say("Hehe stop it! 😆") }),
+            ("fishing · bite!", { $0.act = .fish; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8; $0.fishing.phase = .bite; $0.fishing.phaseStart = 0.9 }),
+            ("golden catch!", { $0.act = .fish; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8; $0.fishing.phase = .show; $0.fishing.caught = .golden; $0.say("✨ LEGENDARY GOLDEN FISH! ✨") }),
+            ("caught a bug", { $0.act = .fish; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8; $0.fishing.phase = .show; $0.fishing.caught = .bug; $0.say("Caught a bug! Better tell Claude 🐛") }),
             ("dizzy", { $0.act = .dizzy; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8 }),
         ]
         let W = Clawd.W, H = Clawd.H, cols = 5
@@ -41,9 +44,9 @@ enum Snapshot {
             let r = fv.bitmapImageRepForCachingDisplay(in: fv.bounds)!
             fv.cacheDisplay(in: fv.bounds, to: r)
             let img = NSImage(size: fv.bounds.size); img.addRepresentation(r)
-            img.draw(in: NSRect(x: W * 2 + CGFloat(i) * 120, y: 60, width: 84, height: 56))
+            img.draw(in: NSRect(x: W * 3 + CGFloat(i) * 120, y: 60, width: 84, height: 56))
         }
-        ("fish snack 🐟" as NSString).draw(at: NSPoint(x: W * 2, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
+        ("fish snack 🐟" as NSString).draw(at: NSPoint(x: W * 3, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
         let pet = c.bit
         pet.grounded = true
         for (i, m) in [(Pet.Mode.follow, 0.0), (Pet.Mode.sleep, 0.0), (Pet.Mode.follow, 9.0)].enumerated() {
@@ -51,9 +54,9 @@ enum Snapshot {
             let pr = pet.view.bitmapImageRepForCachingDisplay(in: pet.view.bounds)!
             pet.view.cacheDisplay(in: pet.view.bounds, to: pr)
             let img = NSImage(size: pet.view.bounds.size); img.addRepresentation(pr)
-            img.draw(in: NSRect(x: W * 3 + CGFloat(i) * 80, y: 50, width: 70, height: 70))
+            img.draw(in: NSRect(x: W * 4 + CGFloat(i) * 80, y: 50, width: 70, height: 70))
         }
-        ("Bit: normal · sleep · happy" as NSString).draw(at: NSPoint(x: W * 3, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
+        ("Bit: normal · sleep · happy" as NSString).draw(at: NSPoint(x: W * 4, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
         sheet.unlockFocus()
         let data = NSBitmapImageRep(data: sheet.tiffRepresentation!)!.representation(using: .png, properties: [:])!
         try? data.write(to: URL(fileURLWithPath: path))

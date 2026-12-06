@@ -80,10 +80,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var mac = "💻 Load \(String(format: "%.0f", c.mac.load * 100))%"
         if let b = c.mac.battery { mac += " · Battery \(b)%\(c.mac.charging ? " ⚡︎" : "")" }
         m.addItem(info(mac))
+        m.addItem(info("🎣 Fishing log: \(c.fishing.log)"))
         m.addItem(.separator())
 
         m.addItem(ClosureItem("Pet Clawd 🫳") { c.pet() })
         m.addItem(ClosureItem("Feed a fish 🐟") { c.feedFish() })
+        m.addItem(ClosureItem("Go fishing 🎣") { c.startFishing() })
         m.addItem(ClosureItem("Play chase (20s) 🏃") { c.startChase() })
         m.addItem(ClosureItem("Bit (Clawd's pet) 🐾", on: c.bit.enabled) { c.bit.enabled.toggle() })
         m.addItem(ClosureItem("Tell me a fact about you 🤓") { c.say(c.nextFact(), 6) })
