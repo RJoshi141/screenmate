@@ -300,6 +300,8 @@ final class Clawd: NSObject {
             lastHookStop = t
             alertMessage = nil
             celebrate(["Claude's done! ✨", "Task complete! 🎉", "Ta-da! Go take a look 👀"].randomElement()!)
+        case "feed":
+            feedFish()
         case "notify":
             let msg = body["message"] as? String ?? "Claude needs you!"
             needsAttention(msg)
@@ -546,6 +548,7 @@ final class Clawd: NSObject {
                     setAct(.eat, 1.6); play("Pop")
                 } else if t >= actUntil {
                     fishWindow.orderOut(nil)
+                    NSLog("Clawd: ate the fish")
                     happiness = min(1, happiness + 0.25)
                     hearts(6)
                     say(["Nom nom fishy 🐟", "Best. Fish. Ever.", "Fresh from the pixel sea! 🌊", "*happy crunching* ✻"].randomElement()!)
@@ -803,9 +806,18 @@ final class Clawd: NSObject {
     }
 
     func feedFish() {
-        guard let s = NSScreen.screens.first(where: { $0.frame.contains(pos) }) ?? NSScreen.main else { return }
-        let x = min(max(pos.x + CGFloat.random(in: -350...350), s.frame.minX + 60), s.frame.maxX - 60)
-        fishWindow.drop(at: CGPoint(x: x, y: s.visibleFrame.maxY - 30))
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: pos.x, y: pos.y + 1)) }) ?? NSScreen.main else { return }
+        // Drop it near Clawd, onto the same surface he's standing on, so it's always reachable.
+        let floor = (grounded ? support(x: pos.x, y: pos.y) : nil)
+        let lo = max(floor?.minX ?? screen.frame.minX, screen.frame.minX) + 30
+        let hi = min(floor?.maxX ?? screen.frame.maxX, screen.frame.maxX) - 30
+        let offset = CGFloat.random(in: 120...300) * (Bool.random() ? 1 : -1)
+        var x = pos.x + offset
+        if x < lo || x > hi { x = pos.x - offset }
+        x = min(max(x, lo), hi)
+        let top = min(pos.y + 320, screen.visibleFrame.maxY - 30)
+        fishWindow.drop(at: CGPoint(x: x, y: top), floorY: grounded ? pos.y : screen.visibleFrame.minY)
+        NSLog("Clawd: fish dropped at x=%.0f y=%.0f (clawd at %.0f,%.0f)", x, top, pos.x, pos.y)
         say(["A fish?! 🐟", "Fishy fishy! 🐟", "Is that... dinner?! 🐟"].randomElement()!, 2)
     }
 
@@ -934,8 +946,13 @@ final class FishWindow: PanelWindow {
         contentView = fishView
     }
 
-    func drop(at p: CGPoint) {
+    var floorY: CGFloat = 0
+    var droppedAt: Double = 0
+
+    func drop(at p: CGPoint, floorY: CGFloat) {
         pos = p; vy = 0; landed = false; hop = 0; hopV = 0
+        self.floorY = floorY
+        droppedAt = clock
         fishView.facing = Bool.random() ? 1 : -1
         setFrameOrigin(NSPoint(x: p.x - 21, y: p.y))
         orderFrontRegardless()
@@ -950,8 +967,12 @@ final class FishWindow: PanelWindow {
             let oldY = pos.y
             vy -= 1400 * dt
             pos.y += vy * dt
-            if let s = surfaces.filter({ pos.x >= $0.minX && pos.x <= $0.maxX && $0.y <= oldY && $0.y >= pos.y }).max(by: { $0.y < $1.y }) {
+            // only land on surfaces at or below Clawd's level (never on a hidden title bar up high)
+            if let s = surfaces.filter({ pos.x >= $0.minX && pos.x <= $0.maxX && $0.y <= oldY && $0.y >= pos.y && $0.y <= floorY + 2 }).max(by: { $0.y < $1.y }) {
                 pos.y = s.y; landed = true
+                NSLog("Clawd: fish landed at y=%.0f", s.y)
+            } else if pos.y < floorY - 2000 {
+                orderOut(nil)   // fell off the world
             }
         } else {
             // flop around on the ground
@@ -963,6 +984,7 @@ final class FishWindow: PanelWindow {
                 fishView.needsDisplay = true
             }
         }
+        if clock - droppedAt > 90 { orderOut(nil); return }   // swims away if ignored
         setFrameOrigin(NSPoint(x: pos.x - 21, y: pos.y - 2 + hop))
     }
 }
