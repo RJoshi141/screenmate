@@ -85,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(ClosureItem("Pet Clawd 🫳") { c.pet() })
         m.addItem(ClosureItem("Feed a cookie 🍪") { c.feedCookie() })
         m.addItem(ClosureItem("Play chase (20s) 🏃") { c.startChase() })
+        m.addItem(ClosureItem("Tell me a fact about you 🤓") { c.say(c.nextFact(), 6) })
+        m.addItem(ClosureItem("What's the weather? 🌦") { c.showWeatherMoment(30) })
         m.addItem(ClosureItem("Say something 💬") { c.say(c.randomChat()) })
         m.addItem(.separator())
 
@@ -99,13 +101,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let demo = NSMenuItem(title: "Demo mode", action: nil, keyEquivalent: "")
         let dm = NSMenu()
         dm.addItem(info("Weather"))
-        dm.addItem(ClosureItem("  Real weather", on: c.forcedWeather == nil && c.forcedTemp == nil) { c.forcedWeather = nil; c.forcedTemp = nil; c.weatherChanged() })
+        dm.addItem(ClosureItem("  Real weather", on: c.forcedWeather == nil && c.forcedTemp == nil) { c.forcedWeather = nil; c.forcedTemp = nil; c.showWeatherMoment() })
         for k in WeatherKind.allCases where k != .unknown {
             dm.addItem(ClosureItem("  \(k.rawValue.capitalized)", on: c.forcedWeather == k) {
-                c.forcedWeather = k; c.forcedTemp = k == .snow ? -2 : nil; c.weatherChanged()
+                c.forcedWeather = k; c.forcedTemp = k == .snow ? -2 : nil; c.showWeatherMoment(30)
             })
         }
-        dm.addItem(ClosureItem("  Freezing (beanie)", on: c.forcedTemp == -5 && c.forcedWeather == nil) { c.forcedWeather = .cloudy; c.forcedTemp = -5; c.weatherChanged() })
+        dm.addItem(ClosureItem("  Freezing (beanie)", on: c.forcedTemp == -5 && c.forcedWeather == nil) { c.forcedWeather = .cloudy; c.forcedTemp = -5; c.showWeatherMoment(30) })
         dm.addItem(.separator())
         dm.addItem(info("Token energy"))
         dm.addItem(ClosureItem("  Real usage", on: c.forcedEnergy == nil) { c.forcedEnergy = nil })
@@ -121,6 +123,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         demo.submenu = dm
         m.addItem(demo)
 
+        m.addItem(ClosureItem("Follow my cursor", on: c.followCursor) { c.followCursor.toggle() })
         m.addItem(ClosureItem("Sounds", on: !c.muted) { c.muted.toggle() })
         m.addItem(ClosureItem("Chatty", on: c.chatty) { c.chatty.toggle() })
         m.addItem(ClosureItem("Copy Claude Code hooks config") {

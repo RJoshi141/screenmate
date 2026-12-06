@@ -52,9 +52,9 @@ final class ClawdView: NSView {
         }
 
         // ---------- world accessories behind Clawd ----------
-        let weather = c.weatherKind
+        let weather = c.visibleWeather
         let temp = c.tempC ?? 15
-        if weather == .rain || weather == .storm || weather == .snow || weather == .cloudy {
+        if weather == .rain || weather == .storm || weather == .snow {
             let dark = weather == .storm
             let cloud = dark ? NSColor(white: 0.45, alpha: 0.95) : NSColor(white: 0.93, alpha: 0.95)
             let drift = CGFloat(sin(t * 0.8)) * 0.5
@@ -103,8 +103,8 @@ final class ClawdView: NSView {
                 let swing: CGFloat = (Int(t * 6) + i) % 2 == 0 ? 0.25 : -0.25
                 px(l + swing, 8, 1, 2.6, shade)
             }
-        case .walk, .chase:
-            let f = Int(t * (act == .chase ? 14 : 8)) % 2
+        case .walk, .chase, .follow:
+            let f = Int(t * (act == .walk ? 8 : 14)) % 2
             for (i, l) in legs.enumerated() { px(l, 8, 1, (i % 2 == f) ? 2 : 1.3, shade) }
         case .fall, .jump, .celebrate, .alert:
             if !c.grounded { for l in legs { px(l, 8, 1, 1.4, shade) } } else { for l in legs { px(l, 8, 1, 2, shade) } }
@@ -120,7 +120,7 @@ final class ClawdView: NSView {
 
         // Arms
         let wave = act == .wave || act == .alert
-        let cheer = act == .celebrate || (act == .dance && Int(t * 3) % 2 == 0) || act == .dragged
+        let cheer = act == .celebrate || act == .giggle || (act == .dance && Int(t * 3) % 2 == 0) || act == .dragged
         if cheer {
             px(0, 1.5 + d, 2, 2, body); px(14, 1.5 + d, 2, 2, body)
         } else if wave {
@@ -136,15 +136,15 @@ final class ClawdView: NSView {
         // Eyes
         let m = NSEvent.mouseLocation
         let me = CGPoint(x: c.pos.x, y: c.pos.y + 40)
-        let lookX: CGFloat = act == .walk ? c.facing * 0.5 : (m.x - me.x > 60 ? 0.5 : m.x - me.x < -60 ? -0.5 : 0)
-        let lookY: CGFloat = act == .walk ? 0 : (m.y - me.y > 80 ? -0.5 : m.y - me.y < -80 ? 0.25 : 0)
+        let lookX: CGFloat = (act == .walk || act == .follow) ? c.facing * 0.5 : (m.x - me.x > 60 ? 0.5 : m.x - me.x < -60 ? -0.5 : 0)
+        let lookY: CGFloat = (act == .walk || act == .follow) ? 0 : (m.y - me.y > 80 ? -0.5 : m.y - me.y < -80 ? 0.25 : 0)
         for ex in [CGFloat(4), 11] {
             let x = ex + lookX
             let y = 2 + d + lookY
             switch act {
             case .sleep:
                 px(ex - 0.25, 3.25 + d, 1.5, 0.5, Palette.eye)
-            case .celebrate, .eat, .wave, .dance:
+            case .celebrate, .eat, .wave, .dance, .giggle:
                 px(ex - 0.5, 2.5 + d, 2, 0.5, Palette.eye)
                 px(ex - 0.5, 3 + d, 0.5, 0.75, Palette.eye)
                 px(ex + 1, 3 + d, 0.5, 0.75, Palette.eye)
@@ -187,7 +187,7 @@ final class ClawdView: NSView {
             px(3, 1.9 + d, 3, 1.5, g); px(10, 1.9 + d, 3, 1.5, g); px(6, 2.1 + d, 4, 0.4, g)
             px(3.3, 2.1 + d, 0.6, 0.4, NSColor(white: 1, alpha: 0.6)); px(10.3, 2.1 + d, 0.6, 0.4, NSColor(white: 1, alpha: 0.6))
         }
-        if temp <= 5 || weather == .snow {
+        if (temp <= 5 && c.showWeather) || weather == .snow {
             let hat = NSColor.systemIndigo, band = NSColor(white: 0.95, alpha: 1)
             px(3, -2 + d, 10, 1.2, hat); px(4, -2.8 + d, 8, 1, hat)
             px(2, -0.8 + d, 12, 0.8, band)
@@ -256,7 +256,7 @@ final class ClawdView: NSView {
         // ---------- speech bubble ----------
         if let b = c.bubble {
             NSGraphicsContext.current?.shouldAntialias = true
-            drawBubble(b.text, above: oy - (weather == .rain || weather == .storm || weather == .snow || weather == .cloudy ? 10 * P : 4 * P))
+            drawBubble(b.text, above: oy - (weather == .rain || weather == .storm || weather == .snow ? 10 * P : 4 * P))
         }
     }
 

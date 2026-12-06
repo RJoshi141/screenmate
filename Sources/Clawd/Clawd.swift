@@ -1,7 +1,7 @@
 import AppKit
 
 enum Act: String {
-    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn
+    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn, follow, giggle
 }
 
 struct Particle {
@@ -72,6 +72,21 @@ final class Clawd: NSObject {
     var lastCatch: TimeInterval = 0
     var cookie: CGPoint? { cookieWindow.isVisible ? cookieWindow.pos : nil }
 
+    // Interactivity
+    var weatherShowUntil: TimeInterval = 0
+    var nextWeatherMoment: TimeInterval = 240
+    var lastMouse = NSEvent.mouseLocation
+    var lastMouseMove: TimeInterval = -10
+    var lastNearCursor: TimeInterval = -100
+    var rub: Double = 0
+    var lastRubReward: TimeInterval = -10
+    var clickTimes: [TimeInterval] = []
+    var shakeFlips = 0
+    var lastDragDX: CGFloat = 0
+    var lastPounce: TimeInterval = -10
+    var factIndex = Int.random(in: 0..<100)
+    var followCursor: Bool { get { !defaults.bool(forKey: "noFollow") } set { defaults.set(!newValue, forKey: "noFollow") } }
+
     // Settings / demo overrides
     let defaults = UserDefaults.standard
     var forcedWeather: WeatherKind?
@@ -93,6 +108,9 @@ final class Clawd: NSObject {
 
     var energy: Double { forcedEnergy ?? max(0, 1 - claude.tokens5h / budget) }
     var weatherKind: WeatherKind { forcedWeather ?? weather.kind }
+    /// Weather is only *worn* during short "weather moments", not all the time.
+    var showWeather: Bool { t < weatherShowUntil }
+    var visibleWeather: WeatherKind { showWeather ? weatherKind : .unknown }
     var tempC: Int? { forcedTemp ?? weather.tempC }
     var hour: Int { Calendar.current.component(.hour, from: Date()) }
     var isNight: Bool { hour >= 23 || hour < 6 }
@@ -244,7 +262,13 @@ final class Clawd: NSObject {
         let k = weatherKind
         guard k != lastWeatherKind else { return }
         lastWeatherKind = k
-        if let line = weatherLine() { say(line) }
+        showWeatherMoment()
+    }
+
+    func showWeatherMoment(_ seconds: TimeInterval = 25) {
+        guard weatherKind != .unknown else { return }
+        weatherShowUntil = t + seconds
+        if let line = weatherLine() { say(line, 5) }
     }
 
     // MARK: Claude Code hooks
@@ -376,6 +400,11 @@ final class Clawd: NSObject {
         lastTick = now
         t += dt
 
+        trackMouse(dt)
+        if t > nextWeatherMoment {
+            nextWeatherMoment = t + Double.random(in: 240...420)
+            if act != .sleep && bubble == nil { showWeatherMoment(20) }
+        }
         physics(dt)
         if grounded && act != .dragged { behave(dt) }
         updateParticles(dt)
@@ -385,7 +414,7 @@ final class Clawd: NSObject {
         if t > nextBlink { blinkUntil = t + 0.13; nextBlink = t + Double.random(in: 2...5) }
         happiness = max(0.2, happiness - dt * 0.002)
         if chatty && bubble == nil && t - lastChat > nextChatGap && act != .sleep {
-            say(randomChat()); nextChatGap = Double.random(in: 45...100)
+            say(Double.random(in: 0...1) < 0.5 ? nextFact() : randomChat(), 5.5); nextChatGap = Double.random(in: 35...80)
         }
         place()
         view.needsDisplay = true
@@ -420,8 +449,11 @@ final class Clawd: NSObject {
             let oldY = pos.y
             pos.x += vel.dx * dt
             pos.y += vel.dy * dt
-            if pos.x < b.minX { pos.x = b.minX; vel.dx = abs(vel.dx) * 0.6 }
-            if pos.x > b.maxX { pos.x = b.maxX; vel.dx = -abs(vel.dx) * 0.6 }
+            if pos.x < b.minX || pos.x > b.maxX {
+                if abs(vel.dx) > 900 { say(["Bonk! 💥", "Ow, the wall!", "Who put that there?"].randomElement()!, 1.5); play("Bottle") }
+                vel.dx = (pos.x < b.minX ? 1 : -1) * abs(vel.dx) * 0.6
+                pos.x = min(max(pos.x, b.minX), b.maxX)
+            }
             vel.dx *= pow(0.6, dt)
             if vel.dy <= 0 {
                 let landing = surfaces
@@ -514,7 +546,43 @@ final class Clawd: NSObject {
             return
         }
 
+        // Follow the cursor while it's moving
+        let m = NSEvent.mouseLocation
+        let mdx = m.x - pos.x, mdy = m.y - pos.y
+        let interruptible: Set<Act> = [.idle, .walk, .sit, .wave, .yawn, .follow]
+        if followCursor && interruptible.contains(act) && t - lastMouseMove < 1.2 && abs(mdy) < 700 {
+            if act != .follow && abs(mdx) > 60 {
+                if act == .sit || act == .yawn { say(["Oh! Where are we going?", "Wait for me!", "Ooh, a cursor!"].randomElement()!, 1.8) }
+                act = .follow
+            }
+            if act == .follow {
+                actUntil = t + 1.5
+                facing = mdx >= 0 ? 1 : -1
+                let fs = CGFloat(110 + 170 * energy) * min(1, abs(mdx) / 120 + 0.3)
+                if abs(mdx) > 30 {
+                    let next = pos.x + facing * min(abs(mdx) - 25, fs * CGFloat(dt))
+                    pos.x = min(max(next, b.minX), b.maxX)
+                }
+                if mdy > 90 && mdy < 380 && abs(mdx) < 90 && t - lastPounce > 1.2 && Double.random(in: 0...1) < dt * 2 {
+                    lastPounce = t; jump(min(950, 320 + mdy * 2.1), dx: mdx * 1.8)
+                }
+                return
+            }
+        }
+        if act == .follow && t - lastMouseMove >= 1.2 {
+            // cursor stopped: sometimes pounce on it, otherwise sit and stare
+            if mdy > 40 && mdy < 300 && abs(mdx) < 160 && t - lastPounce > 2 && Double.random(in: 0...1) < 0.45 {
+                lastPounce = t; jump(min(950, 340 + mdy * 2.2), dx: mdx * 2.2)
+                say(["Pounce! 🐾", "Gotcha!", "Hiyaa!"].randomElement()!, 1.3); play("Tink")
+            } else {
+                setAct(.idle, Double.random(in: 2...4))
+            }
+            return
+        }
+
         switch act {
+        case .giggle:
+            if Double.random(in: 0...1) < dt * 4 { jump(200) }
         case .walk:
             let next = pos.x + facing * speed * dt
             if next < b.minX || next > b.maxX {
@@ -576,9 +644,73 @@ final class Clawd: NSObject {
 
     // MARK: interaction
 
+    func trackMouse(_ dt: Double) {
+        let m = NSEvent.mouseLocation
+        let moved = hypot(m.x - lastMouse.x, m.y - lastMouse.y)
+        defer { lastMouse = m }
+        if moved > 1.5 { lastMouseMove = t }
+        guard act != .dragged else { return }
+        let onBody = abs(m.x - pos.x) < 50 && m.y > pos.y - 4 && m.y < pos.y + 66
+        let near = hypot(m.x - pos.x, m.y - (pos.y + 30)) < 170
+        // Say hi when the cursor comes to visit after a while away
+        if near {
+            if t - lastNearCursor > 45 && grounded && bubble == nil && [.idle, .walk, .sit].contains(act) {
+                setAct(.wave, 1.8); say(["Hi there! 👋", "Oh hello, cursor friend!", "Come to visit me? 🥹"].randomElement()!, 2)
+            }
+            lastNearCursor = t
+        }
+        // Rubbing the cursor over Clawd = petting
+        if onBody && moved > 2 { rub += Double(moved) } else { rub = max(0, rub - dt * 120) }
+        if rub > 500 && t - lastRubReward > 2.5 {
+            rub = 0; lastRubReward = t
+            happiness = min(1, happiness + 0.08)
+            hearts(3); play("Purr")
+            if act == .sleep { setAct(.yawn, 2); say("Mmm… that tickles 😴", 2) }
+            else { say(["Purrrr ♥", "Ooh, right there ♥", "Head scratches! 🥰", "*happy clicking* ✻"].randomElement()!, 1.8) }
+        }
+    }
+
+    func nextFact() -> String {
+        factIndex += 1
+        return Self.facts[factIndex % Self.facts.count]
+    }
+
+    static let facts = [
+        "Fact: I'm drawn entirely in code. Not a single image file! ✻",
+        "Fact: my signature orange is #D77757. Very fashionable.",
+        "Fact: I started life as a few half-block characters on Claude Code's welcome screen.",
+        "Fact: I have four little legs, two arms and no mouth. I talk in speech bubbles 💬",
+        "Fact: I'm not a crab. Probably. 🦀?",
+        "Fact: I redraw myself 60 times a second, just for you.",
+        "Fact: I can stand on any window's title bar. Drag one with me on it and I'll ride it!",
+        "Fact: when your tokens run low, I get sleepy. We share an energy bar, you and me ⚡️",
+        "Fact: I check the weather every 15 minutes, but I only bring the umbrella when it rains ☔",
+        "Fact: I know when Claude Code is working because I listen to its hooks 👂",
+        "Fact: my name rhymes with Claude. Coincidence? I think not.",
+        "Fact: I've never dropped a cookie. Eaten every single one 🍪",
+        "Fact: throw me hard enough and I get dizzy. Please don't. (Okay, maybe once.)",
+        "Fact: I blink every 2 to 5 seconds. Try counting!",
+        "Fact: I'm built out of 6×6 pixel squares. Retro is forever.",
+        "Fact: my favorite tool is Edit. So satisfying ✏️",
+        "Fact: if you leave for 2 minutes, I nap. I call it energy efficiency 💤",
+        "Fact: I follow your cursor because it's the shiniest thing on the screen ✨",
+        "Fact: rub your cursor on me and I purr. Click me 4 times fast and I giggle.",
+        "Fact: I live in your menu bar too. Look up! ✳︎",
+    ]
+
     func mouseDown(_ e: NSEvent) {
         mouseDownAt = NSEvent.mouseLocation
         didDrag = false
+        clickTimes.append(t)
+        clickTimes.removeAll { t - $0 > 1.2 }
+        if clickTimes.count >= 4 {
+            clickTimes = []
+            setAct(.giggle, 1.8)
+            say(["Hehe stop it! 😆", "That tickles!! 🤭", "Ahaha no fair!"].randomElement()!, 2)
+            play("Pop"); confetti(10); hearts(2)
+            happiness = min(1, happiness + 0.1)
+            return
+        }
         if e.clickCount == 2 {
             jump(650); say("Wheee! 🦘", 1.5); play("Tink")
         }
@@ -592,10 +724,15 @@ final class Clawd: NSObject {
             act = .dragged
             grounded = false
             dragHistory = []
+            shakeFlips = 0
             say(["Wheee!", "Put me down! 😆", "I can fly!"].randomElement()!, 2)
         }
         if didDrag {
             pos = CGPoint(x: m.x - grabOffset.x, y: m.y - grabOffset.y)
+            if let prev = dragHistory.last {
+                let dx = m.x - prev.1.x
+                if abs(dx) > 6 { if dx * lastDragDX < 0 { shakeFlips += 1 }; lastDragDX = dx }
+            }
             dragHistory.append((t, m))
             dragHistory.removeAll { t - $0.0 > 0.1 }
         }
@@ -612,7 +749,11 @@ final class Clawd: NSObject {
             fallStartY = pos.y
             act = .fall
             grounded = false
-        } else if e.clickCount == 1 {
+            if shakeFlips >= 6 {
+                fallStartY = pos.y + 1000   // guarantees dizzy on landing
+                say("Stop shaking meee 😵‍💫", 2)
+            }
+        } else if e.clickCount == 1 && act != .giggle {
             pet()
         }
     }
@@ -628,8 +769,8 @@ final class Clawd: NSObject {
         happiness = min(1, happiness + 0.12)
         hearts(4)
         play("Purr")
-        setAct(.idle, 1.6)
-        say(statusLine(), 4)
+        setAct(.wave, 1.6)
+        say(Double.random(in: 0...1) < 0.5 ? statusLine() : nextFact(), 5)
     }
 
     func statusLine() -> String {
@@ -672,7 +813,7 @@ final class Clawd: NSObject {
             }
         }
         // ambient weather particles from the personal cloud
-        let k = weatherKind
+        let k = visibleWeather
         if k == .rain || k == .storm, Double.random(in: 0...1) < dt * (k == .storm ? 40 : 22) {
             particles.append(Particle(p: CGPoint(x: Self.W / 2 + CGFloat.random(in: -40...40), y: view.cloudBottom),
                                       v: CGVector(dx: k == .storm ? -40 : 0, dy: 260), life: 0, maxLife: 0.3,

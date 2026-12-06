@@ -7,7 +7,7 @@ enum Snapshot {
         c.grounded = true
         let poses: [(String, (Clawd) -> Void)] = [
             ("idle · sunny", { $0.act = .idle; $0.forcedWeather = .clear; $0.forcedEnergy = 0.9 }),
-            ("walk · cloudy", { $0.act = .walk; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.9 }),
+            ("following cursor", { $0.act = .follow; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.9 }),
             ("rain + umbrella", { $0.act = .idle; $0.forcedWeather = .rain; $0.forcedEnergy = 0.8 }),
             ("snow + beanie", { $0.act = .sit; $0.forcedWeather = .snow; $0.forcedTemp = -3; $0.forcedEnergy = 0.7 }),
             ("tired tokens", { $0.act = .idle; $0.forcedWeather = .fog; $0.forcedEnergy = 0.15 }),
@@ -15,6 +15,7 @@ enum Snapshot {
             ("working", { $0.act = .work; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8 }),
             ("celebrate", { $0.act = .celebrate; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8; $0.confetti(30); $0.say("Claude's done! ✨") }),
             ("needs you!", { $0.act = .alert; $0.alertMessage = "x"; $0.forcedWeather = .storm; $0.lightningUntil = 99; $0.forcedEnergy = 0.8 }),
+            ("giggle", { $0.act = .giggle; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.9; $0.hearts(3); $0.say("Hehe stop it! 😆") }),
             ("dizzy", { $0.act = .dizzy; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.8 }),
         ]
         let W = Clawd.W, H = Clawd.H, cols = 5
@@ -23,7 +24,7 @@ enum Snapshot {
         NSColor(white: 0.22, alpha: 1).setFill()
         NSRect(origin: .zero, size: sheet.size).fill()
         for (i, (name, setup)) in poses.enumerated() {
-            c.particles = []; c.bubble = nil; c.alertMessage = nil; c.forcedTemp = nil; c.lightningUntil = 0; c.t = 1.0
+            c.particles = []; c.bubble = nil; c.alertMessage = nil; c.forcedTemp = nil; c.lightningUntil = 0; c.t = 1.0; c.weatherShowUntil = 1e9
             setup(c)
             for _ in 0..<12 { c.t += 0.05; c.updateParticles(0.05) }
             c.t = 1.0
