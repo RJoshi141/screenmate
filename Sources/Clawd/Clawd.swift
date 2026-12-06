@@ -27,6 +27,7 @@ final class Clawd: NSObject {
     let window: PanelWindow
     let view: ClawdView
     let fishWindow = FishWindow()
+    lazy var bit = Pet(clawd: self)
     let sounds = Sounds()
 
     // Body state
@@ -168,6 +169,7 @@ final class Clawd: NSObject {
         refreshSurfaces()
         place()
         window.orderFrontRegardless()
+        if bit.enabled { bit.show() }
 
         let tick = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(tick, forMode: .common)
@@ -389,6 +391,7 @@ final class Clawd: NSObject {
         if hot { lines.append("Is it hot in here or is it just your CPU? 🥵") }
         if isNight { lines.append("It's late… maybe commit and sleep? 🌙") }
         if hour >= 12 && hour < 14 { lines.append("Lunch time? I'd love a fish 🐟") }
+        if bit.enabled { lines += ["Have you met Bit? My pet! 🥹", "Bit follows me everywhere 🐾", "Bit is small but mighty ✻"] }
         lines += ["*clicks claws* ✻", "Pet me? 🥺", "Did you drink water today? 💧", "I could walk on these windows all day."]
         return lines.randomElement()!
     }
@@ -421,6 +424,7 @@ final class Clawd: NSObject {
         if grounded && act != .dragged { behave(dt) }
         updateParticles(dt)
         fishWindow.step(dt: dt, surfaces: surfaces)
+        bit.step(dt)
         sounds.setTyping(act == .work && !muted && window.isVisible)
 
         if injuredUntil > 0 && !injured {
@@ -668,6 +672,8 @@ final class Clawd: NSObject {
 
     static let facts = [
         "Fact: I was a rush project built to win a cap. lol 🧢",
+        "Fact: I have a pet! Bit is a tiny Clawd who follows me everywhere 🐾",
+        "Fact: Bit gets the zoomies about once every two minutes. Nobody knows why.",
         "Fact: I'm drawn entirely in code. Not a single image file! ✻",
         "Fact: my signature orange is #D77757. Very fashionable.",
         "Fact: I started life as a few half-block characters on Claude Code's welcome screen.",

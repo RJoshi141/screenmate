@@ -44,6 +44,16 @@ enum Snapshot {
             img.draw(in: NSRect(x: W * 2 + CGFloat(i) * 120, y: 60, width: 84, height: 56))
         }
         ("fish snack 🐟" as NSString).draw(at: NSPoint(x: W * 2, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
+        let pet = c.bit
+        pet.grounded = true
+        for (i, m) in [(Pet.Mode.follow, 0.0), (Pet.Mode.sleep, 0.0), (Pet.Mode.follow, 9.0)].enumerated() {
+            pet.mode = m.0; pet.happyUntil = m.1; pet.t = 1
+            let pr = pet.view.bitmapImageRepForCachingDisplay(in: pet.view.bounds)!
+            pet.view.cacheDisplay(in: pet.view.bounds, to: pr)
+            let img = NSImage(size: pet.view.bounds.size); img.addRepresentation(pr)
+            img.draw(in: NSRect(x: W * 3 + CGFloat(i) * 80, y: 50, width: 70, height: 70))
+        }
+        ("Bit: normal · sleep · happy" as NSString).draw(at: NSPoint(x: W * 3, y: 30), withAttributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12)])
         sheet.unlockFocus()
         let data = NSBitmapImageRep(data: sheet.tiffRepresentation!)!.representation(using: .png, properties: [:])!
         try? data.write(to: URL(fileURLWithPath: path))

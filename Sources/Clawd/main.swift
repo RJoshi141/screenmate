@@ -85,6 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         m.addItem(ClosureItem("Pet Clawd 🫳") { c.pet() })
         m.addItem(ClosureItem("Feed a fish 🐟") { c.feedFish() })
         m.addItem(ClosureItem("Play chase (20s) 🏃") { c.startChase() })
+        m.addItem(ClosureItem("Bit (Clawd's pet) 🐾", on: c.bit.enabled) { c.bit.enabled.toggle() })
         m.addItem(ClosureItem("Tell me a fact about you 🤓") { c.say(c.nextFact(), 6) })
         m.addItem(ClosureItem("What's the weather? 🌦") { c.showWeatherMoment(30) })
         m.addItem(ClosureItem("Say something 💬") { c.say(c.randomChat()) })
