@@ -1,0 +1,759 @@
+import AppKit
+
+enum Act: String {
+    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn
+}
+
+struct Particle {
+    enum Kind { case rain, snow, confetti, text }
+    var p: CGPoint
+    var v: CGVector
+    var life: Double
+    var maxLife: Double
+    var kind: Kind
+    var color: NSColor
+    var text: String = ""
+    var size: CGFloat = 3
+}
+
+class PanelWindow: NSPanel {
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+}
+
+final class Clawd: NSObject {
+    // Window
+    static let W: CGFloat = 270, H: CGFloat = 230
+    let window: PanelWindow
+    let view: ClawdView
+    let cookieWindow = CookieWindow()
+
+    // Body state
+    var pos = CGPoint(x: 400, y: 800)   // feet, global cocoa coords
+    var vel = CGVector.zero
+    var grounded = false
+    var onWindow = false
+    var facing: CGFloat = 1
+    var act: Act = .fall
+    var actUntil: TimeInterval = 0
+    var t: TimeInterval = 0
+    var fallStartY: CGFloat = 0
+    var lastEdgeDecision: TimeInterval = 0
+
+    // Drag
+    var grabOffset = CGPoint.zero
+    var dragHistory: [(TimeInterval, CGPoint)] = []
+    var mouseDownAt: CGPoint?
+    var didDrag = false
+
+    // Feelings & world
+    var happiness = 0.7
+    var bubble: (text: String, until: TimeInterval)?
+    var particles: [Particle] = []
+    var surfaces: [Surface] = []
+    var windowRects: [CGRect] = []
+    var weather = Weather()
+    var claude = ClaudeStatus()
+    var mac = MacStatus()
+    var alertMessage: String?
+    var lightningUntil: TimeInterval = 0
+    var nextBlink: TimeInterval = 2
+    var blinkUntil: TimeInterval = 0
+    var lastChat: TimeInterval = 0
+    var nextChatGap: TimeInterval = 50
+    var lastHookStop: TimeInterval = -100
+    var workingSince: TimeInterval?
+    var wasIdle = false
+    var lastEnergyBucket = -1
+    var lastBatteryLow = false
+    var lastWeatherKind: WeatherKind = .unknown
+    var chaseUntil: TimeInterval = 0
+    var chaseScore = 0
+    var lastCatch: TimeInterval = 0
+    var cookie: CGPoint? { cookieWindow.isVisible ? cookieWindow.pos : nil }
+
+    // Settings / demo overrides
+    let defaults = UserDefaults.standard
+    var forcedWeather: WeatherKind?
+    var forcedTemp: Int?
+    var forcedEnergy: Double?
+    var muted: Bool { get { defaults.bool(forKey: "muted") } set { defaults.set(newValue, forKey: "muted") } }
+    var chatty: Bool { get { !defaults.bool(forKey: "quiet") } set { defaults.set(!newValue, forKey: "quiet") } }
+    var budget: Double {
+        get { let b = defaults.double(forKey: "budget"); return b > 0 ? b : Plan.max5.budget }
+        set { defaults.set(newValue, forKey: "budget") }
+    }
+
+    let monitor = ClaudeMonitor()
+    let monitorQueue = DispatchQueue(label: "clawd.monitor", qos: .utility)
+    let server = EventServer()
+    var lastTick = CACurrentMediaTime()
+
+    // MARK: derived
+
+    var energy: Double { forcedEnergy ?? max(0, 1 - claude.tokens5h / budget) }
+    var weatherKind: WeatherKind { forcedWeather ?? weather.kind }
+    var tempC: Int? { forcedTemp ?? weather.tempC }
+    var hour: Int { Calendar.current.component(.hour, from: Date()) }
+    var isNight: Bool { hour >= 23 || hour < 6 }
+    var claudeWorking: Bool {
+        if let w = claude.lastWrite { return Date().timeIntervalSince(w) < 8 }
+        return false
+    }
+    var hungry: Bool { if let b = mac.battery { return b < 20 && !mac.charging }; return false }
+    var hot: Bool { mac.load > 0.85 || (tempC ?? 0) >= 30 }
+    var chasing: Bool { t < chaseUntil }
+
+    var mood: String {
+        if act == .sleep { return "asleep 💤" }
+        if alertMessage != nil { return "trying to get your attention ❗" }
+        if energy < 0.12 { return "exhausted 🥱" }
+        if energy < 0.35 { return "tired 😪" }
+        if hungry { return "hungry 🔋" }
+        if hot { return "overheated 🥵" }
+        if claudeWorking { return "busy working ✻" }
+        if happiness > 0.85 { return "delighted 🥰" }
+        if weatherKind == .rain || weatherKind == .storm { return "cozy but damp ☔" }
+        return energy > 0.7 ? "energized ⚡️" : "content 🙂"
+    }
+
+    // MARK: setup
+
+    override init() {
+        window = PanelWindow(contentRect: NSRect(x: 0, y: 0, width: Self.W, height: Self.H),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        view = ClawdView(frame: NSRect(x: 0, y: 0, width: Self.W, height: Self.H))
+        super.init()
+        view.clawd = self
+        window.contentView = view
+        window.isOpaque = false
+        window.backgroundColor = .clear
+        window.hasShadow = false
+        window.level = .floating
+        window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+        window.isMovable = false
+    }
+
+    func start() {
+        if let s = NSScreen.main {
+            pos = CGPoint(x: s.visibleFrame.midX, y: s.visibleFrame.maxY - 40)
+            fallStartY = pos.y
+        }
+        refreshSurfaces()
+        place()
+        window.orderFrontRegardless()
+
+        let tick = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+        RunLoop.main.add(tick, forMode: .common)
+        let surf = Timer(timeInterval: 0.12, repeats: true) { [weak self] _ in self?.refreshSurfaces() }
+        RunLoop.main.add(surf, forMode: .common)
+        Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.pollFast() }
+        Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in self?.pollUsage() }
+        Timer.scheduledTimer(withTimeInterval: 900, repeats: true) { [weak self] _ in self?.pollWeather() }
+        pollFast(); pollUsage(); pollWeather()
+
+        server.onEvent = { [weak self] name, body in self?.hookEvent(name, body) }
+        server.start()
+
+        say(["Hi! I'm Clawd ✻", "Clawd reporting for duty ✻", "*boop* hello!"].randomElement()!, 4)
+    }
+
+    // MARK: polling
+
+    func refreshSurfaces() {
+        (surfaces, windowRects) = SurfaceScanner.scan()
+    }
+
+    func pollFast() {
+        let old = mac
+        mac = MacSensors.read()
+        // user idle / returned
+        if mac.idle > 120 && !wasIdle { wasIdle = true }
+        if wasIdle && mac.idle < 2 {
+            wasIdle = false
+            if act == .sleep { setAct(.wave, 2.5) }
+            say(["Welcome back! I napped 😴", "Oh hi! Missed you.", "You're back! I kept the screen warm."].randomElement()!)
+            play("Pop")
+        }
+        if hungry && !lastBatteryLow {
+            say("Battery's at \(mac.battery ?? 0)%… I'm getting hungry 🔌")
+            play("Basso")
+        }
+        lastBatteryLow = hungry
+        if old.frontApp != mac.frontApp, let app = mac.frontApp, Double.random(in: 0...1) < 0.35, chatty {
+            if let line = appComment(app) { say(line) }
+        }
+
+        monitorQueue.async { [weak self] in
+            guard let self else { return }
+            let a = self.monitor.activity()
+            DispatchQueue.main.async {
+                let wasWorking = self.claudeWorking
+                self.claude.lastWrite = a.last
+                self.claude.project = a.project
+                self.claude.lastTool = a.tool
+                let nowWorking = self.claudeWorking
+                if nowWorking && !wasWorking {
+                    self.workingSince = self.t
+                    if self.t - self.lastHookStop > 10 {
+                        self.say("Claude's cooking\(a.project.map { " in \($0)" } ?? "")! ✻")
+                    }
+                } else if !nowWorking && wasWorking {
+                    let worked = self.t - (self.workingSince ?? self.t)
+                    if worked > 6 && self.t - self.lastHookStop > 10 { self.celebrate("Claude finished! ✨") }
+                    self.workingSince = nil
+                }
+            }
+        }
+    }
+
+    func pollUsage() {
+        monitorQueue.async { [weak self] in
+            guard let self else { return }
+            let u = self.monitor.usage()
+            DispatchQueue.main.async {
+                self.claude.tokens5h = u.tokens
+                self.claude.oldestInWindow = u.oldest
+                self.claude.tokensToday = u.today
+                self.energyChanged()
+            }
+        }
+    }
+
+    func pollWeather() {
+        WeatherService.fetch { [weak self] w in
+            guard let self, let w else { return }
+            self.weather = w
+            self.weatherChanged()
+        }
+    }
+
+    func energyChanged() {
+        let bucket = energy > 0.5 ? 3 : energy > 0.25 ? 2 : energy > 0.1 ? 1 : 0
+        defer { lastEnergyBucket = bucket }
+        guard lastEnergyBucket >= 0, bucket < lastEnergyBucket else { return }
+        switch bucket {
+        case 2: say("Half our tokens are gone… pacing myself 🐢")
+        case 1: say("Running low on tokens. So… sleepy… 😪"); setAct(.yawn, 2.5)
+        case 0: say("Almost out of tokens. Wake me when it resets 💤"); setAct(.sleep, 20)
+        default: break
+        }
+    }
+
+    func weatherChanged() {
+        let k = weatherKind
+        guard k != lastWeatherKind else { return }
+        lastWeatherKind = k
+        if let line = weatherLine() { say(line) }
+    }
+
+    // MARK: Claude Code hooks
+
+    func hookEvent(_ name: String, _ body: [String: Any]) {
+        let project = (body["cwd"] as? String).map { ($0 as NSString).lastPathComponent }
+        switch name {
+        case "start":
+            setAct(.wave, 2.5); say("New Claude session\(project.map { " in \($0)" } ?? "")! 👋")
+        case "prompt":
+            alertMessage = nil
+            workingSince = t
+            setAct(.work, 6); say(["On it! ✻", "Ooh, a new task!", "Thinking cap: on 🧢"].randomElement()!, 2.5)
+        case "tool":
+            alertMessage = nil
+            if let tool = body["tool_name"] as? String {
+                claude.lastTool = tool
+                if act != .work { setAct(.work, 5) }
+                say(toolLine(tool), 2.2)
+            }
+        case "stop":
+            lastHookStop = t
+            alertMessage = nil
+            celebrate(["Claude's done! ✨", "Task complete! 🎉", "Ta-da! Go take a look 👀"].randomElement()!)
+        case "notify":
+            let msg = body["message"] as? String ?? "Claude needs you!"
+            needsAttention(msg)
+        default:
+            break
+        }
+    }
+
+    func toolLine(_ tool: String) -> String {
+        switch tool {
+        case "Bash": return "🖥 running a command…"
+        case "Edit", "Write", "MultiEdit": return "✏️ editing code…"
+        case "Read": return "📖 reading files…"
+        case "Grep", "Glob": return "🔎 searching…"
+        case "WebFetch", "WebSearch": return "🌐 browsing the web…"
+        case "Agent", "Task": return "🧑‍🤝‍🧑 calling in a helper…"
+        default: return "🔧 \(tool)…"
+        }
+    }
+
+    func needsAttention(_ msg: String) {
+        alertMessage = msg
+        setAct(.alert, 8)
+        say("❗ \(msg)", 8)
+        play("Submarine")
+    }
+
+    func celebrate(_ text: String) {
+        setAct(.celebrate, 2.6)
+        if grounded { vel.dy = 520; grounded = false }
+        say(text, 3.5)
+        play("Glass")
+        happiness = min(1, happiness + 0.1)
+        confetti(40)
+    }
+
+    // MARK: talking
+
+    func say(_ text: String, _ seconds: TimeInterval = 4.5) {
+        bubble = (text, t + seconds)
+        lastChat = t
+    }
+
+    func play(_ name: String) {
+        guard !muted else { return }
+        NSSound(named: NSSound.Name(name))?.play()
+    }
+
+    func weatherLine() -> String? {
+        let place = weather.place.isEmpty ? "outside" : "in \(weather.place)"
+        let temp = tempC.map { "\($0)°C" } ?? ""
+        switch weatherKind {
+        case .clear: return isNight ? "Clear skies \(place) tonight ✨ \(temp)" : "Sunny \(place)! Shades on 😎 \(temp)"
+        case .rain: return "It's raining \(place). Good thing I have an umbrella ☔ \(temp)"
+        case .storm: return "Thunderstorm \(place)! ⛈ I'm staying in."
+        case .snow: return "Snow \(place)! Beanie time ❄️ \(temp)"
+        case .fog: return "Foggy \(place)… can barely see my own claws 🌫"
+        case .cloudy: return "Cloudy \(place). \(temp) Perfect coding weather ☁️"
+        case .unknown: return nil
+        }
+    }
+
+    func appComment(_ app: String) -> String? {
+        let a = app.lowercased()
+        if a.contains("xcode") { return "Ooh, Xcode. Building something native? 🛠" }
+        if a.contains("terminal") || a.contains("iterm") || a.contains("ghostty") || a.contains("warp") { return "Terminal time! Say hi to Claude Code for me ✻" }
+        if a.contains("spotify") || a == "music" { return "Music! 🎶 *dances*" }
+        if a.contains("zoom") || a.contains("facetime") || a.contains("meet") || a.contains("teams") { return "Meeting? I'll be quiet 🤫" }
+        if a.contains("claude") { return "Hey, that's my family! ✻" }
+        if a.contains("slack") || a.contains("messages") || a.contains("mail") { return "Inbox zero? I believe in you 📨" }
+        if a.contains("safari") || a.contains("chrome") || a.contains("arc") || a.contains("firefox") { return nil }
+        return nil
+    }
+
+    func randomChat() -> String {
+        var lines: [String] = []
+        let pct = Int(energy * 100)
+        lines.append("Token energy: \(pct)% left in this 5h window ⚡️")
+        if claude.tokensToday > 0 { lines.append("We've used ~\(fmt(claude.tokensToday)) tokens today. Busy bee! 🐝") }
+        if let w = weatherLine() { lines.append(w) }
+        if let b = mac.battery { lines.append(mac.charging ? "Battery \(b)% and charging. Yum 🔌" : "Battery at \(b)%.") }
+        if hot { lines.append("Is it hot in here or is it just your CPU? 🥵") }
+        if isNight { lines.append("It's late… maybe commit and sleep? 🌙") }
+        if hour >= 12 && hour < 14 { lines.append("Lunch time? I'd love a cookie 🍪") }
+        lines += ["*clicks claws* ✻", "Pet me? 🥺", "Did you drink water today? 💧", "I could walk on these windows all day."]
+        return lines.randomElement()!
+    }
+
+    func fmt(_ n: Double) -> String {
+        n >= 1e6 ? String(format: "%.1fM", n / 1e6) : n >= 1e3 ? String(format: "%.0fk", n / 1e3) : String(Int(n))
+    }
+
+    // MARK: state
+
+    func setAct(_ a: Act, _ dur: TimeInterval) {
+        act = a
+        actUntil = t + dur
+    }
+
+    // MARK: tick
+
+    func tick() {
+        let now = CACurrentMediaTime()
+        let dt = min(0.05, now - lastTick)
+        lastTick = now
+        t += dt
+
+        physics(dt)
+        if grounded && act != .dragged { behave(dt) }
+        updateParticles(dt)
+        cookieWindow.step(dt: dt, surfaces: surfaces)
+
+        if let b = bubble, t > b.until { bubble = nil }
+        if t > nextBlink { blinkUntil = t + 0.13; nextBlink = t + Double.random(in: 2...5) }
+        happiness = max(0.2, happiness - dt * 0.002)
+        if chatty && bubble == nil && t - lastChat > nextChatGap && act != .sleep {
+            say(randomChat()); nextChatGap = Double.random(in: 45...100)
+        }
+        place()
+        view.needsDisplay = true
+    }
+
+    func place() {
+        window.setFrameOrigin(NSPoint(x: round(pos.x - Self.W / 2), y: round(pos.y)))
+    }
+
+    var screenBounds: (minX: CGFloat, maxX: CGFloat) {
+        let fs = NSScreen.screens.map(\.frame)
+        return ((fs.map(\.minX).min() ?? 0) + 50, (fs.map(\.maxX).max() ?? 1000) - 50)
+    }
+
+    func isOccluded(_ s: Surface, x: CGFloat) -> Bool {
+        guard s.isWindow else { return false }
+        let probe = CGPoint(x: x, y: s.cgRect.minY + 4)
+        for (i, r) in windowRects.enumerated() where i < s.index && r.contains(probe) { return true }
+        return false
+    }
+
+    func support(x: CGFloat, y: CGFloat, tolerance: CGFloat = 14) -> Surface? {
+        surfaces.filter { x >= $0.minX && x <= $0.maxX && abs($0.y - y) <= tolerance && !isOccluded($0, x: x) }
+            .min { abs($0.y - y) < abs($1.y - y) }
+    }
+
+    func physics(_ dt: Double) {
+        guard act != .dragged else { return }
+        let b = screenBounds
+        if !grounded {
+            vel.dy -= 1900 * dt
+            let oldY = pos.y
+            pos.x += vel.dx * dt
+            pos.y += vel.dy * dt
+            if pos.x < b.minX { pos.x = b.minX; vel.dx = abs(vel.dx) * 0.6 }
+            if pos.x > b.maxX { pos.x = b.maxX; vel.dx = -abs(vel.dx) * 0.6 }
+            vel.dx *= pow(0.6, dt)
+            if vel.dy <= 0 {
+                let landing = surfaces
+                    .filter { pos.x >= $0.minX && pos.x <= $0.maxX && $0.y <= oldY + 0.5 && $0.y >= pos.y && !isOccluded($0, x: pos.x) }
+                    .max { $0.y < $1.y }
+                if let s = landing { land(on: s) }
+            }
+            if pos.y < -2000, let s = NSScreen.main { // safety net
+                pos = CGPoint(x: s.visibleFrame.midX, y: s.visibleFrame.maxY - 40); vel = .zero
+            }
+        } else {
+            if let s = support(x: pos.x, y: pos.y) {
+                pos.y = s.y
+                onWindow = s.isWindow
+            } else {
+                grounded = false
+                fallStartY = pos.y
+                if act != .jump && act != .celebrate && act != .alert { act = .fall }
+            }
+        }
+    }
+
+    func land(on s: Surface) {
+        let drop = fallStartY - s.y
+        pos.y = s.y
+        grounded = true
+        onWindow = s.isWindow
+        vel = .zero
+        if drop > 450 {
+            setAct(.dizzy, 2.2)
+            say(["Whoa… 😵‍💫", "Ow ow ow", "I meant to do that."].randomElement()!, 2.5)
+            play("Bottle")
+        } else if act == .fall || act == .jump {
+            setAct(.idle, 0.4)
+        }
+    }
+
+    func jump(_ power: CGFloat = 560, dx: CGFloat = 0) {
+        guard grounded else { return }
+        grounded = false
+        fallStartY = pos.y
+        vel = CGVector(dx: dx, dy: power)
+        if act != .celebrate && act != .alert && act != .chase { act = .jump }
+    }
+
+    // MARK: AI
+
+    func behave(_ dt: Double) {
+        let b = screenBounds
+        let speed = CGFloat(30 + 70 * energy) * (isNight ? 0.75 : 1)
+
+        // Mini-game: chase the cursor
+        if chasing {
+            act = .chase
+            let m = NSEvent.mouseLocation
+            let dx = m.x - pos.x
+            facing = dx >= 0 ? 1 : -1
+            if abs(dx) > 6 { pos.x += facing * min(abs(dx), CGFloat(140 + 140 * energy) * dt) }
+            if m.y - pos.y > 70 && m.y - pos.y < 400 && abs(dx) < 140 && Double.random(in: 0...1) < dt * 3 {
+                jump(min(900, 300 + (m.y - pos.y) * 2.2), dx: dx * 1.5)
+            }
+            pos.x = min(max(pos.x, b.minX), b.maxX)
+            return
+        }
+        if act == .chase { // just ended
+            setAct(.celebrate, 2)
+            say(chaseScore > 0 ? "I caught you \(chaseScore)×! 🏆" : "You're too fast! Rematch? 😤", 4)
+        }
+
+        // Cookie! Walk over (falling off windows if needed), jump up if it's above.
+        if let c = cookie, cookieWindow.landed {
+            let dx = c.x - pos.x, dy = c.y - pos.y
+            if abs(dx) < 14 && abs(dy) < 20 {
+                if act != .eat {
+                    setAct(.eat, 1.6); play("Pop")
+                } else if t >= actUntil {
+                    cookieWindow.orderOut(nil)
+                    happiness = min(1, happiness + 0.25)
+                    hearts(6)
+                    say(["Nom nom nom 🍪", "Best. Cookie. Ever.", "Crumbs everywhere. Worth it."].randomElement()!)
+                    setAct(.celebrate, 1.5)
+                }
+                return
+            }
+            act = .walk
+            actUntil = t + 1
+            facing = dx >= 0 ? 1 : -1
+            if dy > 40 && abs(dx) < 60 { jump(min(1100, 380 + dy * 2.4), dx: dx * 2); return }
+            pos.x = min(max(pos.x + facing * max(speed, 90) * CGFloat(dt), b.minX), b.maxX)
+            return
+        }
+
+        switch act {
+        case .walk:
+            let next = pos.x + facing * speed * dt
+            if next < b.minX || next > b.maxX {
+                facing *= -1
+            } else if onWindow && support(x: next, y: pos.y) == nil && t - lastEdgeDecision > 1 {
+                lastEdgeDecision = t
+                if Double.random(in: 0...1) < 0.6 { facing *= -1 } else { pos.x = next + facing * 4 }
+            } else {
+                pos.x = next
+            }
+        case .dance:
+            if Int(t * 4) % 4 == 0 && Double.random(in: 0...1) < dt * 6 { jump(220) }
+        case .alert:
+            if Double.random(in: 0...1) < dt * 2.5 { jump(380) }
+            if t > actUntil && alertMessage != nil { actUntil = t + 4; say("❗ \(alertMessage!)", 4) }
+        case .sleep:
+            if Double.random(in: 0...1) < dt * 1.2 { zzz() }
+            if !claudeWorking && t > actUntil && (mac.idle > 120 || energy < 0.1) { actUntil = t + 5 }
+        case .work:
+            if Double.random(in: 0...1) < dt * 0.8 { sparkle() }
+            if claudeWorking && t > actUntil { actUntil = t + 3 }
+        default: break
+        }
+
+        if t >= actUntil { decide() }
+    }
+
+    func decide() {
+        if alertMessage != nil { setAct(.alert, 4); return }
+        if mac.idle > 120 || energy < 0.08 { setAct(.sleep, 6); return }
+        if claudeWorking { setAct(.work, 4); return }
+        if let app = mac.frontApp?.lowercased(), app.contains("spotify") || app == "music" {
+            setAct(.dance, 4); return
+        }
+        let e = energy
+        let night = isNight ? 1.0 : 0.0
+        let options: [(Act, Double, ClosedRange<Double>)] = [
+            (.walk, 0.15 + 0.45 * e, 3...9),
+            (.idle, 0.2, 2...5),
+            (.sit, 0.1 + 0.3 * (1 - e), 4...9),
+            (.jump, 0.08 * e, 0.5...0.5),
+            (.yawn, 0.04 + 0.15 * (1 - e) + 0.1 * night, 2...2.5),
+            (.sleep, 0.02 + 0.2 * (1 - e) + 0.25 * night, 6...14),
+            (.wave, 0.04, 1.5...2),
+        ]
+        var r = Double.random(in: 0..<options.reduce(0) { $0 + $1.1 })
+        for (a, w, d) in options {
+            r -= w
+            if r < 0 {
+                if a == .jump { jump(Double.random(in: 0...1) < 0.5 ? 420 : 620, dx: facing * 120); return }
+                if a == .walk && Double.random(in: 0...1) < 0.4 { facing *= -1 }
+                if a == .yawn { play("Purr") }
+                setAct(a, Double.random(in: d))
+                return
+            }
+        }
+        setAct(.idle, 2)
+    }
+
+    // MARK: interaction
+
+    func mouseDown(_ e: NSEvent) {
+        mouseDownAt = NSEvent.mouseLocation
+        didDrag = false
+        if e.clickCount == 2 {
+            jump(650); say("Wheee! 🦘", 1.5); play("Tink")
+        }
+    }
+
+    func mouseDragged(_ e: NSEvent) {
+        let m = NSEvent.mouseLocation
+        if !didDrag, let d = mouseDownAt, hypot(m.x - d.x, m.y - d.y) > 4 {
+            didDrag = true
+            grabOffset = CGPoint(x: d.x - pos.x, y: d.y - pos.y)
+            act = .dragged
+            grounded = false
+            dragHistory = []
+            say(["Wheee!", "Put me down! 😆", "I can fly!"].randomElement()!, 2)
+        }
+        if didDrag {
+            pos = CGPoint(x: m.x - grabOffset.x, y: m.y - grabOffset.y)
+            dragHistory.append((t, m))
+            dragHistory.removeAll { t - $0.0 > 0.1 }
+        }
+    }
+
+    func mouseUp(_ e: NSEvent) {
+        defer { mouseDownAt = nil }
+        if didDrag {
+            if let first = dragHistory.first, let last = dragHistory.last, last.0 > first.0 {
+                let dt = last.0 - first.0
+                vel = CGVector(dx: (last.1.x - first.1.x) / dt, dy: (last.1.y - first.1.y) / dt)
+                vel.dx = max(-1800, min(1800, vel.dx)); vel.dy = max(-1800, min(1800, vel.dy))
+            } else { vel = .zero }
+            fallStartY = pos.y
+            act = .fall
+            grounded = false
+        } else if e.clickCount == 1 {
+            pet()
+        }
+    }
+
+    func pet() {
+        if alertMessage != nil {
+            alertMessage = nil
+            say("OK! Go check on Claude 🏃", 2.5)
+            setAct(.idle, 1)
+            return
+        }
+        if act == .sleep { setAct(.yawn, 2); say("Mmh… five more minutes 😴", 2.5); return }
+        happiness = min(1, happiness + 0.12)
+        hearts(4)
+        play("Purr")
+        setAct(.idle, 1.6)
+        say(statusLine(), 4)
+    }
+
+    func statusLine() -> String {
+        var s = "I'm \(mood)\n⚡️ \(Int(energy * 100))% token energy"
+        if let r = resetTime { s += " · resets ~\(r)" }
+        if let tc = tempC { s += "\n🌡 \(tc)°C \(weather.desc)" }
+        if let b = mac.battery { s += " · 🔋\(b)%" }
+        return s
+    }
+
+    var resetTime: String? {
+        guard forcedEnergy == nil, let o = claude.oldestInWindow else { return nil }
+        let f = DateFormatter(); f.dateFormat = "h:mma"
+        return f.string(from: o.addingTimeInterval(5 * 3600)).lowercased()
+    }
+
+    func feedCookie() {
+        guard let s = NSScreen.screens.first(where: { $0.frame.contains(pos) }) ?? NSScreen.main else { return }
+        let x = min(max(pos.x + CGFloat.random(in: -350...350), s.frame.minX + 60), s.frame.maxX - 60)
+        cookieWindow.drop(at: CGPoint(x: x, y: s.visibleFrame.maxY - 30))
+        say("A cookie?! 🍪", 2)
+    }
+
+    func startChase() {
+        chaseUntil = t + 20
+        chaseScore = 0
+        say("Chase! I'll catch your cursor in 20s 🏃", 2.5)
+        play("Hero")
+    }
+
+    // MARK: particles
+
+    func updateParticles(_ dt: Double) {
+        // catch check for chase game
+        if chasing {
+            let m = NSEvent.mouseLocation
+            if hypot(m.x - pos.x, m.y - (pos.y + 30)) < 45 && t - lastCatch > 1 {
+                lastCatch = t; chaseScore += 1
+                say("Gotcha! (\(chaseScore)) 😆", 1.2); play("Tink"); confetti(12)
+            }
+        }
+        // ambient weather particles from the personal cloud
+        let k = weatherKind
+        if k == .rain || k == .storm, Double.random(in: 0...1) < dt * (k == .storm ? 40 : 22) {
+            particles.append(Particle(p: CGPoint(x: Self.W / 2 + CGFloat.random(in: -40...40), y: view.cloudBottom),
+                                      v: CGVector(dx: k == .storm ? -40 : 0, dy: 260), life: 0, maxLife: 0.3,
+                                      kind: .rain, color: NSColor(calibratedRed: 0.45, green: 0.65, blue: 1, alpha: 0.9)))
+        }
+        if k == .snow, Double.random(in: 0...1) < dt * 8 {
+            particles.append(Particle(p: CGPoint(x: Self.W / 2 + CGFloat.random(in: -45...45), y: view.cloudBottom),
+                                      v: CGVector(dx: CGFloat.random(in: -10...10), dy: 40), life: 0, maxLife: 1.4,
+                                      kind: .snow, color: .white))
+        }
+        if k == .storm, Double.random(in: 0...1) < dt * 0.25 { lightningUntil = t + 0.12 }
+
+        for i in particles.indices {
+            particles[i].life += dt
+            particles[i].p.x += particles[i].v.dx * dt
+            particles[i].p.y += particles[i].v.dy * dt
+            if particles[i].kind == .confetti { particles[i].v.dy += 500 * dt }
+            if particles[i].kind == .snow { particles[i].p.x += sin(t * 3 + Double(i)) * 0.3 }
+        }
+        particles.removeAll { $0.life > $0.maxLife }
+    }
+
+    func emitText(_ s: String, color: NSColor, count: Int, spread: CGFloat = 30, size: CGFloat = 14) {
+        for _ in 0..<count {
+            particles.append(Particle(p: CGPoint(x: Self.W / 2 + CGFloat.random(in: -spread...spread), y: view.headTop),
+                                      v: CGVector(dx: CGFloat.random(in: -20...20), dy: -CGFloat.random(in: 30...60)),
+                                      life: 0, maxLife: Double.random(in: 1...1.8), kind: .text, color: color, text: s, size: size))
+        }
+    }
+
+    func hearts(_ n: Int) { emitText("♥", color: NSColor.systemPink, count: n) }
+    func zzz() { emitText("z", color: NSColor.white, count: 1, spread: 5, size: CGFloat.random(in: 11...17)) }
+    func sparkle() { emitText("✻", color: Palette.body, count: 1, spread: 40, size: 13) }
+
+    func confetti(_ n: Int) {
+        let colors: [NSColor] = [.systemPink, .systemYellow, .systemTeal, .systemPurple, Palette.body, .systemGreen]
+        for _ in 0..<n {
+            particles.append(Particle(p: CGPoint(x: Self.W / 2, y: view.headTop),
+                                      v: CGVector(dx: CGFloat.random(in: -160...160), dy: -CGFloat.random(in: 150...380)),
+                                      life: 0, maxLife: 1.3, kind: .confetti, color: colors.randomElement()!,
+                                      size: CGFloat.random(in: 3...5)))
+        }
+    }
+}
+
+// MARK: - Cookie (its own little window that falls and lands on surfaces)
+
+final class CookieWindow: PanelWindow {
+    var pos = CGPoint.zero
+    var vy: CGFloat = 0
+    var landed = false
+
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 26, height: 26),
+                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        level = .floating
+        ignoresMouseEvents = true
+        collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
+        let label = NSTextField(labelWithString: "🍪")
+        label.font = .systemFont(ofSize: 20)
+        label.frame = NSRect(x: 0, y: 0, width: 26, height: 26)
+        contentView = label
+    }
+
+    func drop(at p: CGPoint) {
+        pos = p; vy = 0; landed = false
+        setFrameOrigin(NSPoint(x: p.x - 13, y: p.y))
+        orderFrontRegardless()
+    }
+
+    func step(dt: Double, surfaces: [Surface]) {
+        guard isVisible, !landed else { return }
+        let oldY = pos.y
+        vy -= 1400 * dt
+        pos.y += vy * dt
+        if let s = surfaces.filter({ pos.x >= $0.minX && pos.x <= $0.maxX && $0.y <= oldY && $0.y >= pos.y }).max(by: { $0.y < $1.y }) {
+            pos.y = s.y; landed = true
+        }
+        setFrameOrigin(NSPoint(x: pos.x - 13, y: pos.y - 4))
+    }
+}
