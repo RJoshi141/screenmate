@@ -102,6 +102,7 @@ extension Clawd {
             play("Pop")
         case .golden:
             say("✨ LEGENDARY GOLDEN FISH! ✨", 3.5)
+            bit.react("golden", chance: 1, delay: 1)
             play("Glass"); confetti(40)
             happiness = 1
         case .bug:
@@ -119,6 +120,7 @@ extension Clawd {
             say("Here Bit, this one's yours 🐟", 2.5)
             bit.happyUntil = bit.t + 2
             bit.puff("♥", .systemPink, 4)
+            bit.react("fishGift", chance: 1, delay: 1)
             setAct(.wave, 1.5)
         case .fish:
             setAct(.eat, 1.6)

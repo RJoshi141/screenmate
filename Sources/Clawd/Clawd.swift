@@ -292,6 +292,7 @@ final class Clawd: NSObject {
         case "prompt":
             alertMessage = nil
             workingSince = t
+            bit.react("working", chance: 0.3, delay: 2)
             setAct(.work, 6); say(["On it! ✻", "Ooh, a new task!", "Thinking cap: on 🧢"].randomElement()!, 2.5)
         case "tool":
             alertMessage = nil
@@ -331,6 +332,7 @@ final class Clawd: NSObject {
     func needsAttention(_ msg: String) {
         alertMessage = msg
         setAct(.alert, 8)
+        bit.react("alert", chance: 0.6, delay: 1.2)
         say("❗ \(msg)", 8)
         play("Submarine")
     }
@@ -340,6 +342,7 @@ final class Clawd: NSObject {
         if grounded { vel.dy = 520; grounded = false }
         say(text, 3.5)
         play("Glass")
+        bit.react("celebrate")
         happiness = min(1, happiness + 0.1)
         confetti(40)
     }
@@ -439,7 +442,12 @@ final class Clawd: NSObject {
         if t > nextBlink { blinkUntil = t + 0.13; nextBlink = t + Double.random(in: 2...5) }
         happiness = max(0.2, happiness - dt * 0.002)
         if chatty && bubble == nil && t - lastChat > nextChatGap && act != .sleep {
-            say(Double.random(in: 0...1) < 0.5 ? nextFact() : randomChat(), 5.5); nextChatGap = Double.random(in: 35...80)
+            if bit.enabled && bit.bubble == nil && Double.random(in: 0...1) < 0.25, let (line, reply) = Self.dialogues.randomElement() {
+                say(line, 3); bit.sayLater(reply, after: 2.2)
+            } else {
+                say(Double.random(in: 0...1) < 0.5 ? nextFact() : randomChat(), 5.5)
+            }
+            nextChatGap = Double.random(in: 35...80)
         }
         place()
         view.needsDisplay = true
@@ -514,6 +522,7 @@ final class Clawd: NSObject {
             setAct(.dizzy, dizzyOnLanding ? 3.5 : 2.2)
             dizzyOnLanding = false
             say(["Whoa… 😵‍💫", "Ow ow ow", "I meant to do that."].randomElement()!, 2.5)
+            bit.react("clawdDizzy", delay: 1.2)
             hurtSound()
         } else {
             if drop > 6 && !muted { sounds.playLanding(strength: Double(drop) / 500) }
@@ -680,6 +689,17 @@ final class Clawd: NSObject {
         return Self.facts[factIndex % Self.facts.count]
     }
 
+    static let dialogues: [(String, String)] = [
+        ("Bit, want to go fishing?", "yes yes yes! 🎣"),
+        ("Bit, who's the best pet?", "me!! ✻"),
+        ("Bit, did you eat my fish?", "…no 👀"),
+        ("Bit, how many tokens do we have left?", "a lot? i can't count 🥹"),
+        ("Bit, stop chewing the Dock.", "it's crunchy 😋"),
+        ("Bit, say hi to our human!", "hi hi hi! 👋"),
+        ("Bit, are we ready to ship?", "ship it!! 🚀"),
+        ("Bit, what's the weather like?", "i'm too small to see 🥺"),
+    ]
+
     static let facts = [
         "Fact: I was a rush project built to win a cap. lol 🧢",
         "Fact: fish bite more when it's rainy or overcast in SF. Science! 🎣",
@@ -795,6 +815,7 @@ final class Clawd: NSObject {
         pokes = []; giggles = []; clickTimes = []
         injuredUntil = t + 30
         setAct(.sit, 4)
+        bit.react("clawdHurt", chance: 1, delay: 1.2)
         hurtSound()
         say(["OW! Too much poking 🤕", "Ouch!! That's enough 😣", "Okay, now I'm hurt 🩹"].randomElement()!, 3)
     }
@@ -843,6 +864,7 @@ final class Clawd: NSObject {
         fishWindow.drop(at: CGPoint(x: x, y: top), floorY: grounded ? pos.y : screen.visibleFrame.minY)
         NSLog("Clawd: fish dropped at x=%.0f y=%.0f (clawd at %.0f,%.0f)", x, top, pos.x, pos.y)
         say(["A fish?! 🐟", "Fishy fishy! 🐟", "Is that... dinner?! 🐟"].randomElement()!, 2)
+        bit.react("fishDrop", chance: 0.8, delay: 0.5)
     }
 
     func startChase() {

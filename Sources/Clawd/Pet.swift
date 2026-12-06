@@ -4,7 +4,7 @@ import AppKit
 final class Pet: NSObject {
     enum Mode { case follow, sit, sleep, zoomies, dragged }
 
-    static let W: CGFloat = 70, H: CGFloat = 70
+    static let W: CGFloat = 200, H: CGFloat = 130
     weak var clawd: Clawd?
     let window: PanelWindow
     let view: PetView
@@ -22,6 +22,30 @@ final class Pet: NSObject {
     var lastHop: Double = 0
     var happyUntil: Double = 0
     var particles: [(text: String, p: CGPoint, v: CGVector, life: Double, color: NSColor)] = []
+    var bubble: (text: String, until: Double)?
+    var nextChat: Double = Double.random(in: 25...45)
+
+    static let chatter = [
+        "squeak! ✻", "hi hi hi", "i'm Bit! 🥹", "Clawd is my best friend", "*tiny boop*", "mrrp?",
+        "i want fish 🐟", "my legs are so small", "is it snack time", "i'm helping!",
+        "Fact: i was made in like 5 minutes", "big Clawd, small Bit ✻", "i can see my house from here",
+    ]
+    static let reactions: [String: [String]] = [
+        "petted": ["squeak! ♥", "hehe ♥", "more pets pls 🥹", "♥♥♥"],
+        "dragged": ["wheee!", "put me down!! 😆", "i'm flying!"],
+        "zoomies": ["ZOOM ZOOM 🏃", "nyoooom", "can't stop!!"],
+        "celebrate": ["yay Clawd!! 🎉", "yippee!", "woohoo!"],
+        "fishGift": ["fishy!! 🐟", "for me?! 🥹", "nom nom nom"],
+        "fishDrop": ["FISH!! 🐟", "ooh ooh fish!"],
+        "golden": ["SHINY!! ✨", "so pretty ✨"],
+        "clawdHurt": ["Clawd ok?? 🥺", "i'll kiss it better ♥", "nooo Clawd!"],
+        "clawdDizzy": ["spinny… 🌀", "Clawd is wobbly"],
+        "sleep": ["nini 💤", "sleepy too…"],
+        "wake": ["morning!! ☀️", "i'm up i'm up"],
+        "warp": ["found you! ✦", "wait for me!"],
+        "alert": ["Clawd! Claude needs you!", "!!!"],
+        "working": ["tap tap tap ⌨️", "Clawd is so smart"],
+    ]
 
     // drag
     var mouseDownAt: CGPoint?
@@ -47,6 +71,22 @@ final class Pet: NSObject {
         window.hasShadow = false
         window.level = .floating
         window.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
+    }
+
+    func say(_ text: String, _ secs: Double = 2.6) {
+        guard enabled, window.isVisible else { return }
+        bubble = (text, t + secs)
+        nextChat = t + Double.random(in: 30...70)
+    }
+
+    /// React to something, usually (not always) and with a short delay so it reads like a reply.
+    func react(_ event: String, chance: Double = 0.75, delay: Double = 0.7) {
+        guard Double.random(in: 0...1) < chance, let line = Self.reactions[event]?.randomElement() else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in self?.say(line) }
+    }
+
+    func sayLater(_ text: String, after: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in self?.say(text, 3) }
     }
 
     func show() {
@@ -80,6 +120,10 @@ final class Pet: NSObject {
             particles[i].p.y += particles[i].v.dy * dt
         }
         particles.removeAll { $0.life > 1.4 }
+        if let b = bubble, t > b.until { bubble = nil }
+        if c.chatty && bubble == nil && c.bubble == nil && t > nextChat && mode != .sleep && mode != .dragged {
+            say(Self.chatter.randomElement()!)
+        }
         place()
         view.needsDisplay = true
         if ProcessInfo.processInfo.environment["CLAWD_DEBUG"] != nil, Int(t * 0.5) != Int((t - dt) * 0.5) {
@@ -117,6 +161,7 @@ final class Pet: NSObject {
         grounded = false
         separatedSince = nil
         puff("✦", .systemYellow, 4)
+        react("warp", chance: 0.6, delay: 0.3)
     }
 
     private func behave(_ dt: Double, _ c: Clawd) {
@@ -126,8 +171,9 @@ final class Pet: NSObject {
         let sameLevel = abs(dy) < 20 && c.grounded
 
         // Mirror Clawd's mood
+        if c.act == .sleep && mode != .sleep { react("sleep", chance: 0.4) }
         if c.act == .sleep { mode = .sleep; if Double.random(in: 0...1) < dt * 0.8 { puff("z", .white, 1) }; return }
-        if mode == .sleep { mode = .follow; puff("!", .systemYellow, 1) }
+        if mode == .sleep { mode = .follow; puff("!", .systemYellow, 1); react("wake", chance: 0.5) }
         if [.celebrate, .giggle, .dance].contains(c.act) || c.act == .dragged || t < happyUntil {
             if t - lastHop > 0.7 && Double.random(in: 0...1) < dt * 4 { jump(300, dx: 0) }
         }
@@ -136,7 +182,8 @@ final class Pet: NSObject {
         if t > nextZoomies && sameLevel && c.act != .work && c.act != .dragged {
             nextZoomies = t + Double.random(in: 70...150)
             zoomiesUntil = t + 4
-            if c.bubble == nil { c.say(["Bit has the zoomies! 🐾", "Go Bit go! 🏃", "Someone's excited 😆"].randomElement()!, 2.5) }
+            say(Self.reactions["zoomies"]!.randomElement()!, 2)
+            if c.bubble == nil && Bool.random() { c.say(["Bit has the zoomies! 🐾", "Go Bit go! 🏃", "Someone's excited 😆"].randomElement()!, 2.5) }
         }
         if t < zoomiesUntil && sameLevel {
             mode = .zoomies
@@ -202,7 +249,8 @@ final class Pet: NSObject {
             mode = .dragged
             grounded = false
             dragHistory = []
-            clawd?.say(["Hey! Put Bit down! 😤", "Careful with Bit!", "Bit can fly?!"].randomElement()!, 2)
+            say(Self.reactions["dragged"]!.randomElement()!, 2)
+            if Bool.random() { clawd?.say(["Hey! Put Bit down! 😤", "Careful with Bit!", "Bit can fly?!"].randomElement()!, 2) }
         }
         if didDrag {
             pos = CGPoint(x: m.x - grabOffset.x, y: m.y - grabOffset.y)
@@ -225,13 +273,17 @@ final class Pet: NSObject {
             happyUntil = t + 1.5
             puff("♥", .systemPink, 3)
             if clawd?.muted == false { NSSound(named: "Tink")?.play() }
-            clawd?.say(["Bit likes you! ♥", "That's Bit, my pet 🥹", "Who's a good tiny Clawd? Bit is!", "Bit says *squeak* ✻"].randomElement()!, 2.5)
+            say(Self.reactions["petted"]!.randomElement()!, 2)
+            if Double.random(in: 0...1) < 0.35 {
+                clawd?.say(["Bit likes you! ♥", "That's Bit, my pet 🥹", "Who's a good tiny Clawd? Bit is!"].randomElement()!, 2.5)
+            }
         }
     }
 }
 
 final class PetView: NSView {
     weak var pet: Pet?
+    private let pixelBubble = PixelBubble()
     let P: CGFloat = 3
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -295,6 +347,11 @@ final class PetView: NSView {
         // blush
         px(2.6, 4.6 + d, 1, 0.6, NSColor.systemPink.withAlphaComponent(0.5))
         px(12.4, 4.6 + d, 1, 0.6, NSColor.systemPink.withAlphaComponent(0.5))
+
+        if let b = p.bubble {
+            pixelBubble.draw(b.text, in: bounds, above: oy - 4,
+                             border: NSColor(srgbRed: 0.6, green: 0.27, blue: 0.18, alpha: 1))
+        }
 
         for q in p.particles {
             let a = CGFloat(max(0, 1 - q.life / 1.4))

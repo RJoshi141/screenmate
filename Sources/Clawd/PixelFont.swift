@@ -254,3 +254,58 @@ enum PixelSprite {
         }
     }
 }
+
+/// Chunky pixel-art speech bubble (notched corners, drop shadow, stair-step tail) with pixel-font text.
+final class PixelBubble {
+    private var bubbleCache: (text: String, rep: NSBitmapImageRep)?
+    private let textScale: CGFloat = 2     // each text pixel becomes a 2×2 block
+    private let B: CGFloat = 3             // bubble border block size
+
+    /// Renders text with the 5×7 pixel font into a 1x bitmap, so scaling it up gives crisp chunky pixels.
+    private func pixelText(_ text: String, maxWidth: CGFloat) -> NSBitmapImageRep? {
+        if let c = bubbleCache, c.text == text { return c.rep }
+        guard let rep = PixelFont.render(text, maxWidth: Int(maxWidth), color: NSColor(white: 0.08, alpha: 1)) else { return nil }
+        bubbleCache = (text, rep)
+        return rep
+    }
+
+    func draw(_ text: String, in bounds: NSRect, above bottomY: CGFloat, border: NSColor = NSColor(white: 0.08, alpha: 1)) {
+        guard let rep = pixelText(text, maxWidth: floor((bounds.width - 30) / textScale)) else { return }
+        func al(_ v: CGFloat) -> CGFloat { (v / B).rounded() * B }
+        let tw = rep.size.width * textScale, th = rep.size.height * textScale
+        let w = al(tw + 6 * B), h = al(th + 5 * B)
+        let x = al((bounds.width - w) / 2)
+        let y = al(max(B, bottomY - h - 3 * B))
+        let ink = border
+        let paper = NSColor(srgbRed: 1, green: 0.98, blue: 0.93, alpha: 1)
+
+        func block(_ bx: CGFloat, _ by: CGFloat, _ bw: CGFloat, _ bh: CGFloat, _ c: NSColor) {
+            c.setFill(); NSRect(x: bx, y: by, width: bw, height: bh).fill(using: .sourceOver)
+        }
+        func shape(_ ox: CGFloat, _ oy: CGFloat, fill: NSColor, border: NSColor) {
+            // notched-corner pixel rectangle
+            block(ox + B, oy + B, w - 2 * B, h - 2 * B, fill)
+            block(ox + 2 * B, oy, w - 4 * B, B, border)
+            block(ox + 2 * B, oy + h - B, w - 4 * B, B, border)
+            block(ox, oy + 2 * B, B, h - 4 * B, border)
+            block(ox + w - B, oy + 2 * B, B, h - 4 * B, border)
+            for (cx, cy) in [(ox + B, oy + B), (ox + w - 2 * B, oy + B), (ox + B, oy + h - 2 * B), (ox + w - 2 * B, oy + h - 2 * B)] {
+                block(cx, cy, B, B, border)
+            }
+        }
+        // drop shadow, then bubble
+        let shadow = NSColor(white: 0, alpha: 0.35)
+        shape(x + B, y + B, fill: shadow, border: shadow)
+        shape(x, y, fill: paper, border: ink)
+        // stair-step tail
+        let cx = al(bounds.midX), by = y + h
+        block(cx - B, by - B, 2 * B, B, paper)
+        block(cx - 2 * B, by - B, B, B, ink); block(cx + B, by - B, B, B, ink)
+        block(cx - B, by, B, B, ink); block(cx, by, B, B, paper); block(cx + B, by, B, B, ink)
+        block(cx, by + B, B, B, ink); block(cx + B, by + B, B, B, shadow); block(cx + 2 * B, by, B, B, shadow)
+        // chunky text
+        NSGraphicsContext.current?.imageInterpolation = .none
+        rep.draw(in: NSRect(x: x + 3 * B, y: y + al(2.5 * B), width: tw, height: th),
+                 from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none.rawValue])
+    }
+}

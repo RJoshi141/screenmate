@@ -28,7 +28,8 @@ rubbing heals him faster. Dragging him around too much (shaking or long swings) 
 Sounds: keyboard typing while he works at his laptop, a falling whoosh when you drop him, a synthesized 8-bit thump when he lands (louder for bigger drops), an 8-bit "hurt" blip when he gets injured, bonked or lands hard.
 **Bit, Clawd's pet:** a tiny Clawd who trots behind him, hops up onto windows to follow, naps when he naps,
 bounces when he celebrates, gets the zoomies every couple of minutes, and pops back to him if they get separated.
-Click Bit for hearts, drag Bit around (Clawd will protest). Toggle in the menu.
+Bit talks too (brown-bordered bubbles): random squeaks, reactions to Clawd (celebrations, injuries, fish, naps,
+Claude needing you), and little two-line conversations with Clawd. Click Bit for hearts, drag Bit around. Toggle in the menu.
 **🎣 Fishing:** every so often Clawd sets up a tiny pond and casts a line. When the bobber dips with a ❗, click him to
 reel it in (3× the odds of a ✨legendary golden fish✨); miss it and it might get away. Catches: fish (he eats it or
 gives it to Bit), golden fish, an old boot 👢, or a literal bug 🐛. Fish bite more when SF is rainy/overcast.
