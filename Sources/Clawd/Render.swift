@@ -93,7 +93,8 @@ final class ClawdView: NSView {
         // squash when tired: sag one half-pixel
         let sag: CGFloat = (e < 0.2 && !sitting) ? 0.5 : 0
         let breathe: CGFloat = act == .sleep ? (sin(t * 2) > 0 ? 0.25 : 0) : 0
-        let d = drop + sag + breathe
+        let limp: CGFloat = (c.injured && act == .walk && Int(t * 4) % 2 == 0) ? 0.5 : 0
+        let d = drop + sag + breathe + limp
 
         // Legs
         let legs: [CGFloat] = [3, 5, 10, 12]
@@ -103,7 +104,7 @@ final class ClawdView: NSView {
                 let swing: CGFloat = (Int(t * 6) + i) % 2 == 0 ? 0.25 : -0.25
                 px(l + swing, 8, 1, 2.6, shade)
             }
-        case .walk, .chase, .follow:
+        case .walk, .chase:
             let f = Int(t * (act == .walk ? 8 : 14)) % 2
             for (i, l) in legs.enumerated() { px(l, 8, 1, (i % 2 == f) ? 2 : 1.3, shade) }
         case .fall, .jump, .celebrate, .alert:
@@ -136,12 +137,20 @@ final class ClawdView: NSView {
         // Eyes
         let m = NSEvent.mouseLocation
         let me = CGPoint(x: c.pos.x, y: c.pos.y + 40)
-        let lookX: CGFloat = (act == .walk || act == .follow) ? c.facing * 0.5 : (m.x - me.x > 60 ? 0.5 : m.x - me.x < -60 ? -0.5 : 0)
-        let lookY: CGFloat = (act == .walk || act == .follow) ? 0 : (m.y - me.y > 80 ? -0.5 : m.y - me.y < -80 ? 0.25 : 0)
+        // Eyes always track the cursor, snapped to quarter-pixels for a retro feel.
+        func snap(_ v: CGFloat) -> CGFloat { (v * 4).rounded() / 4 }
+        let lookX = snap(max(-0.75, min(0.75, (m.x - me.x) / 180)))
+        let lookY = snap(max(-0.5, min(0.5, -(m.y - me.y) / 180)))
+        let eyeAct: Act = c.shakenWhileDragged ? .dizzy : act
         for ex in [CGFloat(4), 11] {
             let x = ex + lookX
             let y = 2 + d + lookY
-            switch act {
+            if c.injured && ex == 11 && eyeAct != .sleep && eyeAct != .dizzy {
+                // wincing ">" eye
+                px(10.75, 2.1 + d, 0.5, 0.5, Palette.eye); px(11.25, 2.6 + d, 0.5, 0.5, Palette.eye); px(10.75, 3.1 + d, 0.5, 0.5, Palette.eye)
+                continue
+            }
+            switch eyeAct {
             case .sleep:
                 px(ex - 0.25, 3.25 + d, 1.5, 0.5, Palette.eye)
             case .celebrate, .eat, .wave, .dance, .giggle:
@@ -199,6 +208,13 @@ final class ClawdView: NSView {
             px(5, -4.4, 1.5, 0.8, u2); px(9.5, -4.4, 1.5, 0.8, u2)
             px(15.2, -2.9, 0.4, 5.4 + d, NSColor.brown)
         }
+        if c.injured {
+            let tape = NSColor(srgbRed: 0.96, green: 0.83, blue: 0.64, alpha: 1)
+            let pad = NSColor(srgbRed: 0.88, green: 0.68, blue: 0.5, alpha: 1)
+            px(8.5, 0.2 + d, 3.5, 1, tape); px(9.75, -0.4 + d, 1, 2.2, tape); px(9.75, 0.2 + d, 1, 1, pad)
+            px(0, 4.4 + d, 2, 0.5, .white); px(0, 5.2 + d, 2, 0.5, .white)   // bandaged arm
+            if Int(t * 2) % 3 == 0 { px(13.5, -1.5 + d, 0.6, 0.6, .systemRed); px(14.4, -2.2 + d, 0.5, 0.5, .systemRed) }
+        }
         if act == .work {
             // laptop
             px(3.5, 3.6 + d, 9, 4.4, NSColor(white: 0.72, alpha: 1))
@@ -255,39 +271,61 @@ final class ClawdView: NSView {
 
         // ---------- speech bubble ----------
         if let b = c.bubble {
-            NSGraphicsContext.current?.shouldAntialias = true
             drawBubble(b.text, above: oy - (weather == .rain || weather == .storm || weather == .snow ? 10 * P : 4 * P))
         }
     }
 
+    // MARK: 8-bit speech bubble
+
+    private var bubbleCache: (text: String, rep: NSBitmapImageRep)?
+    private let textScale: CGFloat = 2     // each text pixel becomes a 2×2 block
+    private let B: CGFloat = 3             // bubble border block size
+
+    /// Renders text with the 5×7 pixel font into a 1x bitmap, so scaling it up gives crisp chunky pixels.
+    private func pixelText(_ text: String, maxWidth: CGFloat) -> NSBitmapImageRep? {
+        if let c = bubbleCache, c.text == text { return c.rep }
+        guard let rep = PixelFont.render(text, maxWidth: Int(maxWidth), color: NSColor(white: 0.08, alpha: 1)) else { return nil }
+        bubbleCache = (text, rep)
+        return rep
+    }
+
     private func drawBubble(_ text: String, above bottomY: CGFloat) {
-        let para = NSMutableParagraphStyle()
-        para.alignment = .center
-        let attrs: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: NSColor(white: 0.1, alpha: 1),
-            .paragraphStyle: para,
-        ]
-        let s = NSAttributedString(string: text, attributes: attrs)
-        let maxW = bounds.width - 24
-        var r = s.boundingRect(with: NSSize(width: maxW, height: 200), options: [.usesLineFragmentOrigin, .usesFontLeading])
-        r.size.width = ceil(min(maxW, r.width)) + 18
-        r.size.height = ceil(r.height) + 12
-        r.origin.x = (bounds.width - r.width) / 2
-        r.origin.y = max(2, bottomY - r.height - 8)
-        let path = NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10)
-        let tail = NSBezierPath()
-        tail.move(to: NSPoint(x: bounds.midX - 7, y: r.maxY - 1))
-        tail.line(to: NSPoint(x: bounds.midX + 7, y: r.maxY - 1))
-        tail.line(to: NSPoint(x: bounds.midX + 1, y: r.maxY + 7))
-        tail.close()
-        NSColor.white.setFill()
-        path.fill(); tail.fill()
-        Palette.body.setStroke()
-        path.lineWidth = 2
-        path.stroke()
-        NSColor.white.setFill()
-        NSRect(x: bounds.midX - 6, y: r.maxY - 2, width: 12, height: 2.5).fill()
-        s.draw(with: r.insetBy(dx: 9, dy: 6), options: [.usesLineFragmentOrigin, .usesFontLeading])
+        guard let rep = pixelText(text, maxWidth: floor((bounds.width - 30) / textScale)) else { return }
+        func al(_ v: CGFloat) -> CGFloat { (v / B).rounded() * B }
+        let tw = rep.size.width * textScale, th = rep.size.height * textScale
+        let w = al(tw + 6 * B), h = al(th + 5 * B)
+        let x = al((bounds.width - w) / 2)
+        let y = al(max(B, bottomY - h - 3 * B))
+        let ink = NSColor(white: 0.08, alpha: 1)
+        let paper = NSColor(srgbRed: 1, green: 0.98, blue: 0.93, alpha: 1)
+
+        func block(_ bx: CGFloat, _ by: CGFloat, _ bw: CGFloat, _ bh: CGFloat, _ c: NSColor) {
+            c.setFill(); NSRect(x: bx, y: by, width: bw, height: bh).fill(using: .sourceOver)
+        }
+        func shape(_ ox: CGFloat, _ oy: CGFloat, fill: NSColor, border: NSColor) {
+            // notched-corner pixel rectangle
+            block(ox + B, oy + B, w - 2 * B, h - 2 * B, fill)
+            block(ox + 2 * B, oy, w - 4 * B, B, border)
+            block(ox + 2 * B, oy + h - B, w - 4 * B, B, border)
+            block(ox, oy + 2 * B, B, h - 4 * B, border)
+            block(ox + w - B, oy + 2 * B, B, h - 4 * B, border)
+            for (cx, cy) in [(ox + B, oy + B), (ox + w - 2 * B, oy + B), (ox + B, oy + h - 2 * B), (ox + w - 2 * B, oy + h - 2 * B)] {
+                block(cx, cy, B, B, border)
+            }
+        }
+        // drop shadow, then bubble
+        let shadow = NSColor(white: 0, alpha: 0.35)
+        shape(x + B, y + B, fill: shadow, border: shadow)
+        shape(x, y, fill: paper, border: ink)
+        // stair-step tail
+        let cx = al(bounds.midX), by = y + h
+        block(cx - B, by - B, 2 * B, B, paper)
+        block(cx - 2 * B, by - B, B, B, ink); block(cx + B, by - B, B, B, ink)
+        block(cx - B, by, B, B, ink); block(cx, by, B, B, paper); block(cx + B, by, B, B, ink)
+        block(cx, by + B, B, B, ink); block(cx + B, by + B, B, B, shadow); block(cx + 2 * B, by, B, B, shadow)
+        // chunky text
+        NSGraphicsContext.current?.imageInterpolation = .none
+        rep.draw(in: NSRect(x: x + 3 * B, y: y + al(2.5 * B), width: tw, height: th),
+                 from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.none.rawValue])
     }
 }

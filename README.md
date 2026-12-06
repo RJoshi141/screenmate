@@ -21,9 +21,12 @@ swift run                 # dev
 | **Your Mac** | IOKit / load avg / idle time / front app | Sleeps when you're away & welcomes you back, hungry at low battery, sweats under CPU load, dances to Music/Spotify, quiet in meetings |
 | **Screen** | CGWindowList bounds | Stands on window title bars, rides windows you drag, falls off edges |
 
-**Interact:** he follows your cursor while it moves (and pounces when it stops near him), waves when it visits, purrs when you rub it over him,
-click = pet (status or a fun fact about himself), double-click = jump, 4 fast clicks = giggle, drag & throw him (shake = dizzy, hard throw = bonk), right-click / menu bar for
-cookie 🍪, chase mini-game, plan budget, **Demo mode** (force weather / energy / Claude events), sounds, chatty.
+**Interact:** his eyes track your cursor everywhere; he waves when it visits and purrs when you rub it over him.
+Click = pet (status or a fact about himself), double-click = jump, 4 fast clicks = giggle.
+**Be gentle:** poking too much (8 clicks in 6s, or 3 tickle fits) injures him for ~30s: band-aid, wince, limp, no jumping;
+rubbing heals him faster. Dragging him around too much (shaking or long swings) makes him dizzy when he lands; hard throws = bonk.
+Right-click / menu bar: cookie 🍪, chase mini-game, fact, weather, plan budget, **Demo mode**, sounds, chatty.
+Speech bubbles are 8-bit: a hand-drawn 5×7 pixel font with pixelated emoji.
 
 ## Claude Code hooks (optional, for instant reactions)
 Menu → *Copy Claude Code hooks config*, then merge into `~/.claude/settings.json`.

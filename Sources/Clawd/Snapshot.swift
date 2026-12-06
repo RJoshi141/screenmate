@@ -7,7 +7,7 @@ enum Snapshot {
         c.grounded = true
         let poses: [(String, (Clawd) -> Void)] = [
             ("idle · sunny", { $0.act = .idle; $0.forcedWeather = .clear; $0.forcedEnergy = 0.9 }),
-            ("following cursor", { $0.act = .follow; $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.9 }),
+            ("hurt (too many pokes)", { $0.act = .idle; $0.injuredUntil = 1e9; $0.say("OW! Too much poking 🤕"); $0.forcedWeather = .cloudy; $0.forcedEnergy = 0.9 }),
             ("rain + umbrella", { $0.act = .idle; $0.forcedWeather = .rain; $0.forcedEnergy = 0.8 }),
             ("snow + beanie", { $0.act = .sit; $0.forcedWeather = .snow; $0.forcedTemp = -3; $0.forcedEnergy = 0.7 }),
             ("tired tokens", { $0.act = .idle; $0.forcedWeather = .fog; $0.forcedEnergy = 0.15 }),
@@ -24,7 +24,7 @@ enum Snapshot {
         NSColor(white: 0.22, alpha: 1).setFill()
         NSRect(origin: .zero, size: sheet.size).fill()
         for (i, (name, setup)) in poses.enumerated() {
-            c.particles = []; c.bubble = nil; c.alertMessage = nil; c.forcedTemp = nil; c.lightningUntil = 0; c.t = 1.0; c.weatherShowUntil = 1e9
+            c.particles = []; c.bubble = nil; c.alertMessage = nil; c.forcedTemp = nil; c.lightningUntil = 0; c.t = 1.0; c.weatherShowUntil = 1e9; c.injuredUntil = 0
             setup(c)
             for _ in 0..<12 { c.t += 0.05; c.updateParticles(0.05) }
             c.t = 1.0

@@ -1,7 +1,7 @@
 import AppKit
 
 enum Act: String {
-    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn, follow, giggle
+    case idle, walk, sit, sleep, fall, dragged, jump, celebrate, work, alert, chase, dance, eat, dizzy, wave, yawn, giggle
 }
 
 struct Particle {
@@ -23,7 +23,7 @@ class PanelWindow: NSPanel {
 
 final class Clawd: NSObject {
     // Window
-    static let W: CGFloat = 270, H: CGFloat = 230
+    static let W: CGFloat = 300, H: CGFloat = 300
     let window: PanelWindow
     let view: ClawdView
     let cookieWindow = CookieWindow()
@@ -83,9 +83,14 @@ final class Clawd: NSObject {
     var clickTimes: [TimeInterval] = []
     var shakeFlips = 0
     var lastDragDX: CGFloat = 0
-    var lastPounce: TimeInterval = -10
     var factIndex = Int.random(in: 0..<100)
-    var followCursor: Bool { get { !defaults.bool(forKey: "noFollow") } set { defaults.set(!newValue, forKey: "noFollow") } }
+    var pokes: [TimeInterval] = []
+    var giggles: [TimeInterval] = []
+    var injuredUntil: TimeInterval = 0
+    var dragPath: CGFloat = 0
+    var dizzyOnLanding = false
+    var injured: Bool { t < injuredUntil }
+    var shakenWhileDragged: Bool { act == .dragged && (shakeFlips >= 3 || dragPath > 1800) }
 
     // Settings / demo overrides
     let defaults = UserDefaults.standard
@@ -124,6 +129,7 @@ final class Clawd: NSObject {
 
     var mood: String {
         if act == .sleep { return "asleep 💤" }
+        if injured { return "hurt 🤕" }
         if alertMessage != nil { return "trying to get your attention ❗" }
         if energy < 0.12 { return "exhausted 🥱" }
         if energy < 0.35 { return "tired 😪" }
@@ -410,6 +416,10 @@ final class Clawd: NSObject {
         updateParticles(dt)
         cookieWindow.step(dt: dt, surfaces: surfaces)
 
+        if injuredUntil > 0 && !injured {
+            injuredUntil = 0
+            say(["All better! 💪", "Healed up! No more poking, deal? 🤝"].randomElement()!, 3); play("Glass")
+        }
         if let b = bubble, t > b.until { bubble = nil }
         if t > nextBlink { blinkUntil = t + 0.13; nextBlink = t + Double.random(in: 2...5) }
         happiness = max(0.2, happiness - dt * 0.002)
@@ -482,8 +492,9 @@ final class Clawd: NSObject {
         grounded = true
         onWindow = s.isWindow
         vel = .zero
-        if drop > 450 {
-            setAct(.dizzy, 2.2)
+        if drop > 450 || dizzyOnLanding {
+            setAct(.dizzy, dizzyOnLanding ? 3.5 : 2.2)
+            dizzyOnLanding = false
             say(["Whoa… 😵‍💫", "Ow ow ow", "I meant to do that."].randomElement()!, 2.5)
             play("Bottle")
         } else if act == .fall || act == .jump {
@@ -503,7 +514,7 @@ final class Clawd: NSObject {
 
     func behave(_ dt: Double) {
         let b = screenBounds
-        let speed = CGFloat(30 + 70 * energy) * (isNight ? 0.75 : 1)
+        let speed = CGFloat(30 + 70 * energy) * (isNight ? 0.75 : 1) * (injured ? 0.35 : 1)
 
         // Mini-game: chase the cursor
         if chasing {
@@ -543,40 +554,6 @@ final class Clawd: NSObject {
             facing = dx >= 0 ? 1 : -1
             if dy > 40 && abs(dx) < 60 { jump(min(1100, 380 + dy * 2.4), dx: dx * 2); return }
             pos.x = min(max(pos.x + facing * max(speed, 90) * CGFloat(dt), b.minX), b.maxX)
-            return
-        }
-
-        // Follow the cursor while it's moving
-        let m = NSEvent.mouseLocation
-        let mdx = m.x - pos.x, mdy = m.y - pos.y
-        let interruptible: Set<Act> = [.idle, .walk, .sit, .wave, .yawn, .follow]
-        if followCursor && interruptible.contains(act) && t - lastMouseMove < 1.2 && abs(mdy) < 700 {
-            if act != .follow && abs(mdx) > 60 {
-                if act == .sit || act == .yawn { say(["Oh! Where are we going?", "Wait for me!", "Ooh, a cursor!"].randomElement()!, 1.8) }
-                act = .follow
-            }
-            if act == .follow {
-                actUntil = t + 1.5
-                facing = mdx >= 0 ? 1 : -1
-                let fs = CGFloat(110 + 170 * energy) * min(1, abs(mdx) / 120 + 0.3)
-                if abs(mdx) > 30 {
-                    let next = pos.x + facing * min(abs(mdx) - 25, fs * CGFloat(dt))
-                    pos.x = min(max(next, b.minX), b.maxX)
-                }
-                if mdy > 90 && mdy < 380 && abs(mdx) < 90 && t - lastPounce > 1.2 && Double.random(in: 0...1) < dt * 2 {
-                    lastPounce = t; jump(min(950, 320 + mdy * 2.1), dx: mdx * 1.8)
-                }
-                return
-            }
-        }
-        if act == .follow && t - lastMouseMove >= 1.2 {
-            // cursor stopped: sometimes pounce on it, otherwise sit and stare
-            if mdy > 40 && mdy < 300 && abs(mdx) < 160 && t - lastPounce > 2 && Double.random(in: 0...1) < 0.45 {
-                lastPounce = t; jump(min(950, 340 + mdy * 2.2), dx: mdx * 2.2)
-                say(["Pounce! 🐾", "Gotcha!", "Hiyaa!"].randomElement()!, 1.3); play("Tink")
-            } else {
-                setAct(.idle, Double.random(in: 2...4))
-            }
             return
         }
 
@@ -632,6 +609,7 @@ final class Clawd: NSObject {
         for (a, w, d) in options {
             r -= w
             if r < 0 {
+                if a == .jump && injured { setAct(.sit, 4); return }
                 if a == .jump { jump(Double.random(in: 0...1) < 0.5 ? 420 : 620, dx: facing * 120); return }
                 if a == .walk && Double.random(in: 0...1) < 0.4 { facing *= -1 }
                 if a == .yawn { play("Purr") }
@@ -665,7 +643,10 @@ final class Clawd: NSObject {
             rub = 0; lastRubReward = t
             happiness = min(1, happiness + 0.08)
             hearts(3); play("Purr")
-            if act == .sleep { setAct(.yawn, 2); say("Mmm… that tickles 😴", 2) }
+            if injured {
+                injuredUntil -= 6
+                say(["That helps… ♥", "Ooh, feeling better 🩹", "Gentle is good ♥"].randomElement()!, 1.8)
+            } else if act == .sleep { setAct(.yawn, 2); say("Mmm… that tickles 😴", 2) }
             else { say(["Purrrr ♥", "Ooh, right there ♥", "Head scratches! 🥰", "*happy clicking* ✻"].randomElement()!, 1.8) }
         }
     }
@@ -693,7 +674,9 @@ final class Clawd: NSObject {
         "Fact: I'm built out of 6×6 pixel squares. Retro is forever.",
         "Fact: my favorite tool is Edit. So satisfying ✏️",
         "Fact: if you leave for 2 minutes, I nap. I call it energy efficiency 💤",
-        "Fact: I follow your cursor because it's the shiniest thing on the screen ✨",
+        "Fact: my eyes follow your cursor because it's the shiniest thing on the screen ✨",
+        "Fact: poke me too much and I get hurt 🤕. Gentle rubs help me heal.",
+        "Fact: shake me around and I get dizzy. My tiny brain sloshes 😵‍💫",
         "Fact: rub your cursor on me and I purr. Click me 4 times fast and I giggle.",
         "Fact: I live in your menu bar too. Look up! ✳︎",
     ]
@@ -703,7 +686,21 @@ final class Clawd: NSObject {
         didDrag = false
         clickTimes.append(t)
         clickTimes.removeAll { t - $0 > 1.2 }
+        pokes.append(t)
+        pokes.removeAll { t - $0 > 6 }
+        if injured {
+            injuredUntil = max(injuredUntil, t + 8)
+            clickTimes = []
+            say(["Ow! Still hurts 🤕", "Please be gentle…", "Hey! I'm injured here 😣"].randomElement()!, 1.8)
+            play("Funk")
+            return
+        }
+        if pokes.count >= 8 || giggles.filter({ t - $0 < 20 }).count >= 3 {
+            injure()
+            return
+        }
         if clickTimes.count >= 4 {
+            giggles.append(t)
             clickTimes = []
             setAct(.giggle, 1.8)
             say(["Hehe stop it! 😆", "That tickles!! 🤭", "Ahaha no fair!"].randomElement()!, 2)
@@ -711,7 +708,7 @@ final class Clawd: NSObject {
             happiness = min(1, happiness + 0.1)
             return
         }
-        if e.clickCount == 2 {
+        if e.clickCount == 2 && !injured {
             jump(650); say("Wheee! 🦘", 1.5); play("Tink")
         }
     }
@@ -725,13 +722,18 @@ final class Clawd: NSObject {
             grounded = false
             dragHistory = []
             shakeFlips = 0
+            dragPath = 0
             say(["Wheee!", "Put me down! 😆", "I can fly!"].randomElement()!, 2)
         }
         if didDrag {
             pos = CGPoint(x: m.x - grabOffset.x, y: m.y - grabOffset.y)
             if let prev = dragHistory.last {
-                let dx = m.x - prev.1.x
-                if abs(dx) > 6 { if dx * lastDragDX < 0 { shakeFlips += 1 }; lastDragDX = dx }
+                let dx = m.x - prev.1.x, dy = m.y - prev.1.y
+                dragPath += hypot(dx, dy)
+                if abs(dx) > 3 { if dx * lastDragDX < 0 { shakeFlips += 1 }; lastDragDX = dx }
+                if shakenWhileDragged && bubble?.text.contains("dizzy") != true && Double.random(in: 0...1) < 0.02 {
+                    say("Getting dizzy… 😵‍💫", 1.5)
+                }
             }
             dragHistory.append((t, m))
             dragHistory.removeAll { t - $0.0 > 0.1 }
@@ -749,13 +751,21 @@ final class Clawd: NSObject {
             fallStartY = pos.y
             act = .fall
             grounded = false
-            if shakeFlips >= 6 {
-                fallStartY = pos.y + 1000   // guarantees dizzy on landing
-                say("Stop shaking meee 😵‍💫", 2)
+            if shakeFlips >= 3 || dragPath > 1800 {
+                dizzyOnLanding = true
+                say(["Stop shaking meee 😵‍💫", "The room is spinning…", "Whoa whoa whoa 🌀"].randomElement()!, 2)
             }
-        } else if e.clickCount == 1 && act != .giggle {
+        } else if e.clickCount == 1 && act != .giggle && !injured {
             pet()
         }
+    }
+
+    func injure() {
+        pokes = []; giggles = []; clickTimes = []
+        injuredUntil = t + 30
+        setAct(.sit, 4)
+        say(["OW! Too much poking 🤕", "Ouch!! That's enough 😣", "Okay, now I'm hurt 🩹"].randomElement()!, 3)
+        play("Basso")
     }
 
     func pet() {

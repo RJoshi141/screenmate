@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func updateStatusTitle() {
         let e = Int(clawd.energy * 100)
-        let icon = clawd.act == .sleep ? "💤" : clawd.alertMessage != nil ? "❗" : clawd.claudeWorking ? "✻" : "✳︎"
+        let icon = clawd.injured ? "🤕" : clawd.act == .sleep ? "💤" : clawd.alertMessage != nil ? "❗" : clawd.claudeWorking ? "✻" : "✳︎"
         statusItem.button?.title = "\(icon) \(e)%"
     }
 
@@ -123,7 +123,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         demo.submenu = dm
         m.addItem(demo)
 
-        m.addItem(ClosureItem("Follow my cursor", on: c.followCursor) { c.followCursor.toggle() })
         m.addItem(ClosureItem("Sounds", on: !c.muted) { c.muted.toggle() })
         m.addItem(ClosureItem("Chatty", on: c.chatty) { c.chatty.toggle() })
         m.addItem(ClosureItem("Copy Claude Code hooks config") {
