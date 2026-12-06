@@ -5,6 +5,7 @@ import AVFoundation
 final class Sounds {
     private var typing: AVAudioPlayer?
     private var falling: AVAudioPlayer?
+    private var hurt: AVAudioPlayer?
 
     init() {
         typing = load("typing")
@@ -12,6 +13,8 @@ final class Sounds {
         typing?.volume = 0.35
         falling = load("falling")
         falling?.volume = 0.8
+        hurt = load("hurt")
+        hurt?.volume = 0.8
     }
 
     private func load(_ name: String) -> AVAudioPlayer? {
@@ -38,6 +41,12 @@ final class Sounds {
         } else if !on && p.isPlaying {
             p.pause()
         }
+    }
+
+    func playHurt() {
+        guard let p = hurt else { return }
+        p.currentTime = 0
+        p.play()
     }
 
     func playFalling() {

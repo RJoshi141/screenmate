@@ -25,7 +25,7 @@ swift run                 # dev
 Click = pet (status or a fact about himself), double-click = jump, 4 fast clicks = giggle.
 **Be gentle:** poking too much (8 clicks in 6s, or 3 tickle fits) injures him for ~30s: band-aid, wince, limp, no jumping;
 rubbing heals him faster. Dragging him around too much (shaking or long swings) makes him dizzy when he lands; hard throws = bonk.
-Sounds: keyboard typing while he works at his laptop, a falling whoosh when you drop him.
+Sounds: keyboard typing while he works at his laptop, a falling whoosh when you drop him, an 8-bit "hurt" blip when he gets injured, bonked or lands hard.
 Right-click / menu bar: fish 🐟, chase mini-game, fact, weather, plan budget, **Demo mode**, sounds, chatty.
 Speech bubbles are 8-bit: a hand-drawn 5×7 pixel font with pixelated emoji.
 

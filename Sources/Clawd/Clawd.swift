@@ -343,6 +343,8 @@ final class Clawd: NSObject {
         lastChat = t
     }
 
+    func hurtSound() { if !muted { sounds.playHurt() } }
+
     func play(_ name: String) {
         guard !muted else { return }
         NSSound(named: NSSound.Name(name))?.play()
@@ -462,7 +464,7 @@ final class Clawd: NSObject {
             pos.x += vel.dx * dt
             pos.y += vel.dy * dt
             if pos.x < b.minX || pos.x > b.maxX {
-                if abs(vel.dx) > 900 { say(["Bonk! 💥", "Ow, the wall!", "Who put that there?"].randomElement()!, 1.5); play("Bottle") }
+                if abs(vel.dx) > 900 { say(["Bonk! 💥", "Ow, the wall!", "Who put that there?"].randomElement()!, 1.5); hurtSound() }
                 vel.dx = (pos.x < b.minX ? 1 : -1) * abs(vel.dx) * 0.6
                 pos.x = min(max(pos.x, b.minX), b.maxX)
             }
@@ -498,7 +500,7 @@ final class Clawd: NSObject {
             setAct(.dizzy, dizzyOnLanding ? 3.5 : 2.2)
             dizzyOnLanding = false
             say(["Whoa… 😵‍💫", "Ow ow ow", "I meant to do that."].randomElement()!, 2.5)
-            play("Bottle")
+            hurtSound()
         } else if act == .fall || act == .jump {
             setAct(.idle, 0.4)
         }
@@ -694,7 +696,7 @@ final class Clawd: NSObject {
             injuredUntil = max(injuredUntil, t + 8)
             clickTimes = []
             say(["Ow! Still hurts 🤕", "Please be gentle…", "Hey! I'm injured here 😣"].randomElement()!, 1.8)
-            play("Funk")
+            hurtSound()
             return
         }
         if pokes.count >= 8 || giggles.filter({ t - $0 < 20 }).count >= 3 {
@@ -767,8 +769,8 @@ final class Clawd: NSObject {
         pokes = []; giggles = []; clickTimes = []
         injuredUntil = t + 30
         setAct(.sit, 4)
+        hurtSound()
         say(["OW! Too much poking 🤕", "Ouch!! That's enough 😣", "Okay, now I'm hurt 🩹"].randomElement()!, 3)
-        play("Basso")
     }
 
     func pet() {
