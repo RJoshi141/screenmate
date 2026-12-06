@@ -90,6 +90,7 @@ final class Clawd: NSObject {
     var injuredUntil: TimeInterval = 0
     var dragPath: CGFloat = 0
     var dizzyOnLanding = false
+    var thrownByUser = false   // only user drops/throws can hurt him
     var injured: Bool { t < injuredUntil }
     var shakenWhileDragged: Bool { act == .dragged && (shakeFlips >= 3 || dragPath > 1800) }
 
@@ -466,7 +467,7 @@ final class Clawd: NSObject {
             pos.x += vel.dx * dt
             pos.y += vel.dy * dt
             if pos.x < b.minX || pos.x > b.maxX {
-                if abs(vel.dx) > 900 { say(["Bonk! 💥", "Ow, the wall!", "Who put that there?"].randomElement()!, 1.5); hurtSound() }
+                if thrownByUser && abs(vel.dx) > 900 { say(["Bonk! 💥", "Ow, the wall!", "Who put that there?"].randomElement()!, 1.5); hurtSound() }
                 vel.dx = (pos.x < b.minX ? 1 : -1) * abs(vel.dx) * 0.6
                 pos.x = min(max(pos.x, b.minX), b.maxX)
             }
@@ -498,7 +499,9 @@ final class Clawd: NSObject {
         grounded = true
         onWindow = s.isWindow
         vel = .zero
-        if drop > 450 || dizzyOnLanding {
+        let wasThrown = thrownByUser
+        thrownByUser = false
+        if (wasThrown && drop > 450) || dizzyOnLanding {
             setAct(.dizzy, dizzyOnLanding ? 3.5 : 2.2)
             dizzyOnLanding = false
             say(["Whoa… 😵‍💫", "Ow ow ow", "I meant to do that."].randomElement()!, 2.5)
@@ -759,6 +762,7 @@ final class Clawd: NSObject {
             fallStartY = pos.y
             act = .fall
             grounded = false
+            thrownByUser = true
             if !muted { sounds.playFalling() }
             if shakeFlips >= 3 || dragPath > 1800 {
                 dizzyOnLanding = true
