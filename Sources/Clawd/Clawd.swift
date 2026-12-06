@@ -474,6 +474,7 @@ final class Clawd: NSObject {
             let oldY = pos.y
             pos.x += vel.dx * dt
             pos.y += vel.dy * dt
+            fallStartY = max(fallStartY, pos.y)   // track the peak of the arc
             if pos.x < b.minX || pos.x > b.maxX {
                 if thrownByUser && abs(vel.dx) > 900 { say(["Bonk! 💥", "Ow, the wall!", "Who put that there?"].randomElement()!, 1.5); hurtSound() }
                 vel.dx = (pos.x < b.minX ? 1 : -1) * abs(vel.dx) * 0.6
@@ -514,8 +515,9 @@ final class Clawd: NSObject {
             dizzyOnLanding = false
             say(["Whoa… 😵‍💫", "Ow ow ow", "I meant to do that."].randomElement()!, 2.5)
             hurtSound()
-        } else if act == .fall || act == .jump {
-            setAct(.idle, 0.4)
+        } else {
+            if drop > 6 && !muted { sounds.playLanding(strength: Double(drop) / 500) }
+            if act == .fall || act == .jump { setAct(.idle, 0.4) }
         }
     }
 
