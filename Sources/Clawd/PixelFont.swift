@@ -225,3 +225,32 @@ enum PixelFont {
         return rep
     }
 }
+
+/// Small pixel-art sprites used for particles.
+enum PixelSprite {
+    static let heart = [
+        ".RR.RR.",
+        "RWRRRRR",
+        "RRRRRRD",
+        ".RRRRD.",
+        "..RRD..",
+        "...D...",
+    ]
+
+    /// Draws an 8-bit heart with its top-left at `p` (flipped view coords), `s` points per pixel.
+    static func drawHeart(at p: CGPoint, scale s: CGFloat, alpha: CGFloat) {
+        let colors: [Character: NSColor] = [
+            "R": NSColor(srgbRed: 1, green: 0.31, blue: 0.48, alpha: alpha),
+            "D": NSColor(srgbRed: 0.75, green: 0.13, blue: 0.3, alpha: alpha),
+            "W": NSColor(white: 1, alpha: alpha),
+        ]
+        let x0 = (p.x / s).rounded() * s, y0 = (p.y / s).rounded() * s   // snap to the pixel grid
+        for (r, row) in heart.enumerated() {
+            for (c, ch) in row.enumerated() {
+                guard let col = colors[ch] else { continue }
+                col.setFill()
+                NSRect(x: x0 + CGFloat(c) * s, y: y0 + CGFloat(r) * s, width: s, height: s).fill(using: .sourceOver)
+            }
+        }
+    }
+}

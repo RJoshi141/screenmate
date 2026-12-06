@@ -263,6 +263,8 @@ final class ClawdView: NSView {
             case .confetti:
                 p.color.withAlphaComponent(a).setFill()
                 NSRect(x: p.p.x, y: p.p.y, width: p.size, height: p.size).fill(using: .sourceOver)
+            case .text where p.text == "♥":
+                PixelSprite.drawHeart(at: p.p, scale: 3, alpha: a)
             case .text:
                 let attrs: [NSAttributedString.Key: Any] = [
                     .font: NSFont.boldSystemFont(ofSize: p.size),

@@ -298,6 +298,7 @@ final class PetView: NSView {
 
         for q in p.particles {
             let a = CGFloat(max(0, 1 - q.life / 1.4))
+            if q.text == "♥" { PixelSprite.drawHeart(at: q.p, scale: 2, alpha: a); continue }
             (q.text as NSString).draw(at: q.p, withAttributes: [
                 .font: NSFont.boldSystemFont(ofSize: 10), .foregroundColor: q.color.withAlphaComponent(a),
             ])
