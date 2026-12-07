@@ -4,6 +4,38 @@ A tiny pixel Clawd who lives on your desktop, in the tradition of eSheep / Neko 
 a borderless, transparent, always-on-top window that walks, falls, sits on your window title bars,
 and reacts to your Claude usage, Claude Code, the weather and your Mac.
 
+## Meet Clawd
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/modes/idle-sunny.png" alt="Clawd: Idle · sunny" width="240"><br><b>Idle · sunny</b><br><sub>shades on when it's sunny</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/working.png" alt="Clawd: Working" width="240"><br><b>Working</b><br><sub>types away while Claude Code runs</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/celebrate.png" alt="Clawd: Celebrate" width="240"><br><b>Celebrate</b><br><sub>confetti when Claude finishes</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/modes/needs-you.png" alt="Clawd: Needs you!" width="240"><br><b>Needs you!</b><br><sub>a ❗ when Claude wants permission</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/rain-umbrella.png" alt="Clawd: Rain" width="240"><br><b>Rain</b><br><sub>umbrella out in the rain</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/snow-beanie.png" alt="Clawd: Snow" width="240"><br><b>Snow</b><br><sub>beanie on when it's cold</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/modes/tired-tokens.png" alt="Clawd: Tired tokens" width="240"><br><b>Tired tokens</b><br><sub>droopy and grey as tokens run low</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/sleeping.png" alt="Clawd: Sleeping" width="240"><br><b>Sleeping</b><br><sub>naps when you're away</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/giggle.png" alt="Clawd: Giggle" width="240"><br><b>Giggle</b><br><sub>tickle him with rapid clicks</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/modes/hurt.png" alt="Clawd: Hurt" width="240"><br><b>Hurt</b><br><sub>poke too much and he needs a band-aid</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/dizzy.png" alt="Clawd: Dizzy" width="240"><br><b>Dizzy</b><br><sub>shake him around while dragging</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/fishing-bite.png" alt="Clawd: Fishing" width="240"><br><b>Fishing</b><br><sub>click fast when the bobber dips!</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><img src="docs/modes/golden-catch.png" alt="Clawd: Golden catch" width="240"><br><b>Golden catch</b><br><sub>✨ the legendary golden fish ✨</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/caught-a-bug.png" alt="Clawd: Caught a bug" width="240"><br><b>Caught a bug</b><br><sub>a literal 🐛</sub></td>
+    <td align="center" width="33%"><img src="docs/modes/bit.png" alt="Clawd: Bit" width="240"><br><b>Bit</b><br><sub>Clawd's tiny pet sidekick</sub></td>
+  </tr>
+</table>
+
+<sub>Regenerate these with <code>swift run Clawd --snapshot-dir docs/modes</code>.</sub>
+
 ## Run
 ```bash
 swift run                 # dev
@@ -43,4 +75,4 @@ Hooks POST their JSON to `http://127.0.0.1:47823/event/{start,prompt,tool,stop,n
 
 ## Notes
 - Token budgets per plan are rough estimates (Pro 4M / Max5× 20M / Max20× 80M per 5h); pick yours in the menu.
-- `Clawd --snapshot out.png` renders a contact sheet of all poses.
+- `Clawd --snapshot out.png` renders a contact sheet of all poses; `Clawd --snapshot-dir docs/modes` writes one PNG per pose (the README gallery).
